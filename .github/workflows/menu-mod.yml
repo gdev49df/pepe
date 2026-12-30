@@ -13,20 +13,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { loader: fabric, gradle: 9.9.4 }
-          - { loader: neoforge, gradle: 9.2.1 }
-          - { loader: forge, gradle: 9.5.0 }
+          - { loader: fabric, gradle: 9.9.4, java: 25 }
+          - { loader: neoforge, gradle: 9.2.1, java: 21 }
+          - { loader: forge, gradle: 9.5.0, java: 21 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            ${{ matrix.java }}
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '${{ matrix.gradle }}' }
       - name: Build
         run: |
           cd menu-mod/${{ matrix.loader }}
           set -o pipefail
-          code=0; gradle build --no-daemon --stacktrace 2>&1 | tee build.log || code=$?
+          # the servers of Forge and Mojang sometimes do not answer in time
+          for try in 1 2 3; do
+            code=0; gradle build --no-daemon --stacktrace 2>&1 | tee build.log || code=$?
+            [ $code = 0 ] && break
+            sleep 15
+          done
           tail -c 60000 build.log > "$GITHUB_WORKSPACE/${{ matrix.loader }}.log"
           exit $code
       - uses: actions/upload-artifact@v4
