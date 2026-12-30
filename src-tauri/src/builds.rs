@@ -61,14 +61,14 @@ pub fn folder(root: &Path, id: &str) -> Result<PathBuf, String> {
     let good = !id.is_empty()
         && id.len() <= 48
         && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-    if good { Ok(root.join("builds").join(id)) } else { Err("Choose a build first.".into()) }
+    if good { Ok(root.join("builds").join(id)) } else { Err("Сначала выберите сборку.".into()) }
 }
 
 pub fn load(root: &Path, id: &str) -> Result<Build, String> {
     let file = folder(root, id)?.join(INFO_FILE);
-    let text = std::fs::read(file).map_err(|_| "This build no longer exists.")?;
+    let text = std::fs::read(file).map_err(|_| "Этой сборки больше нет.")?;
     let mut build: Build =
-        serde_json::from_slice(&text).map_err(|_| "The file of this build is damaged.")?;
+        serde_json::from_slice(&text).map_err(|_| "Файл этой сборки повреждён.")?;
     minecraft::check_version(&build.version)?;
     check_loader(&build.loader)?;
     build.id = id.to_string();
@@ -76,7 +76,7 @@ pub fn load(root: &Path, id: &str) -> Result<Build, String> {
 }
 
 fn save(root: &Path, build: &Build) -> Result<(), String> {
-    let fail = |e: std::io::Error| format!("Could not save the build: {e}");
+    let fail = |e: std::io::Error| format!("Не удалось сохранить сборку: {e}");
     let folder = folder(root, &build.id)?;
     std::fs::create_dir_all(&folder).map_err(fail)?;
     let text = serde_json::to_vec_pretty(build).map_err(|e| e.to_string())?;
@@ -88,14 +88,14 @@ fn save(root: &Path, build: &Build) -> Result<(), String> {
 fn check_loader(loader: &str) -> Result<(), String> {
     match loader {
         "vanilla" | "fabric" => Ok(()),
-        _ => Err("Unknown mod loader.".into()),
+        _ => Err("Неизвестный загрузчик модов.".into()),
     }
 }
 
 fn check_name(name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
-        return Err(format!("The build name must have 1-{MAX_NAME} characters."));
+        return Err(format!("Название сборки: от 1 до {MAX_NAME} символов."));
     }
     Ok(name.to_string())
 }
@@ -203,14 +203,14 @@ pub async fn delete_build(state: State<'_, AppState>, build_id: String) -> Resul
         launch.state != "idle" && launch.build_id == build_id
     };
     if in_use {
-        return Err("This build is running. Close Minecraft first.".into());
+        return Err("Эта сборка запущена. Сначала закройте Minecraft.".into());
     }
     load(&state.game_root, &build_id)?;
     let folder = folder(&state.game_root, &build_id)?;
     tokio::task::spawn_blocking(move || trash::delete(folder))
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|_| "Could not move the build to the Recycle Bin. Close its open files.".into())
+        .map_err(|_| "Не удалось переместить сборку в корзину. Закройте её открытые файлы.".into())
 }
 
 #[cfg(test)]

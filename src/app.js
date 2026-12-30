@@ -1,6 +1,7 @@
 "use strict";
 // Pepe Launcher - everything that happens in the window.
-// Order: helpers, navigation, Builds, Play, Mod Workshop, AI Assistant, Friends, Settings, start.
+// Order: helpers, navigation, accounts and cosmetics, builds, home, mods, AI, friends, settings, start.
+// hats.js and character.js are loaded before this file.
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -25,8 +26,29 @@ function el(tag, options = {}, ...children) {
   return node;
 }
 
+/** An icon from the list at the top of index.html. */
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+/** 1 мод, 2 мода, 5 модов */
+function plural(count, one, few, many) {
+  const form = new Intl.PluralRules("ru").select(count);
+  return form === "one" ? one : form === "few" ? few : many;
+}
+
+const copyText = (text, message) =>
+  guard(async () => {
+    await navigator.clipboard.writeText(text);
+    toast(message);
+  });
+
 function errorText(error) {
-  return typeof error === "string" ? error : error?.message || "Something went wrong. Please try again.";
+  return typeof error === "string" ? error : error?.message || "Что-то пошло не так. Попробуйте ещё раз.";
 }
 
 function toast(message, bad = false) {
@@ -94,7 +116,7 @@ function avatar(name) {
 
 function formatSize(bytes) {
   const megabytes = bytes / 1048576;
-  return megabytes >= 1000 ? `${(megabytes / 1024).toFixed(2)} GB` : `${megabytes.toFixed(1)} MB`;
+  return megabytes >= 1000 ? `${(megabytes / 1024).toFixed(2)} ГБ` : `${megabytes.toFixed(1)} МБ`;
 }
 
 /** Enter sends the form, Shift+Enter makes a new line; the box grows with the text. */
@@ -114,10 +136,10 @@ function setupComposer(input, form) {
 }
 
 const NAME_RULE = /^[A-Za-z0-9_]{3,16}$/;
-const NAME_HELP = "Use 3-16 characters: English letters, numbers or _.";
+const NAME_HELP = "От 3 до 16 символов: английские буквы, цифры и _.";
 
 // ---------------------------------------------------------------------------
-// Navigation and window buttons
+// Navigation, window buttons and background
 // ---------------------------------------------------------------------------
 
 let currentTab = "";
@@ -130,12 +152,21 @@ function openTab(name) {
     else button.removeAttribute("aria-current");
   }
   for (const tab of document.querySelectorAll(".tab")) tab.hidden = tab.id !== `tab-${name}`;
-  if (name === "play") drawHero();
+  showSidePanel();
   if (name === "builds") guard(loadBuilds);
   if (name === "mods") guard(loadBuilds).then(refreshMods);
-  if (name === "ai") scrollDown($("ai-messages"));
+  if (name === "cosmetics") drawHats();
+  if (name === "accounts") drawAccounts();
   if (name === "friends") openFriendsTab();
+  if (name === "ai") scrollDown($("ai-messages"));
   if (name === "settings") fillSettingsForm();
+}
+
+/** The panel on the right belongs to the open tab. */
+function showSidePanel() {
+  for (const side of document.querySelectorAll(".side")) side.hidden = side.dataset.for !== currentTab;
+  if (currentTab === "mods") $("mods-side").hidden = !currentBuild();
+  if (currentTab === "friends") $("friends-side").hidden = !me;
 }
 
 function scrollDown(box) {
@@ -148,6 +179,10 @@ for (const button of document.querySelectorAll(".nav-item")) {
 for (const button of document.querySelectorAll("[data-link]")) {
   button.addEventListener("click", () => guard(() => invoke("open_link", { url: button.dataset.link })));
 }
+for (const button of document.querySelectorAll("[data-close]")) {
+  button.addEventListener("click", () => button.closest("dialog").close());
+}
+$("header-account").addEventListener("click", () => openTab("accounts"));
 $("win-min").addEventListener("click", () => appWindow.minimize());
 $("win-max").addEventListener("click", () => appWindow.toggleMaximize());
 $("win-close").addEventListener("click", async () => {
@@ -157,6 +192,70 @@ $("win-close").addEventListener("click", async () => {
 });
 
 const openFolder = (kind, buildId = settings.buildId) => guard(() => invoke("open_folder", { kind, buildId }));
+
+/** Quiet stars that stand still and bright ones that fall. */
+function drawSky() {
+  const on = store.read("stars", true);
+  $("stars-switch").setAttribute("aria-checked", String(on));
+  const star = (size, left, top, opacity) => {
+    const node = el("i");
+    Object.assign(node.style, { width: `${size}px`, height: `${size}px`, left: `${left}%`, top: `${top}%`, opacity });
+    return node;
+  };
+  const still = Array.from({ length: 60 }, (_, i) => star(i % 9 ? 2 : 3, (i * 37.3) % 100, (i * 23.7) % 100, 0.12 + (i % 5) * 0.07));
+  const falling = Array.from({ length: 46 }, (_, i) => {
+    const seconds = 26 + Math.random() * 30;
+    const node = star(i % 12 ? 2 + Math.round(Math.random()) : 4, Math.random() * 100, Math.random() * 100 - 100, 0.2 + Math.random() * 0.5);
+    node.className = "falling";
+    node.style.animationDuration = `${seconds}s`;
+    node.style.animationDelay = `${-Math.random() * seconds}s`;
+    return node;
+  });
+  $("sky").replaceChildren(...(on ? [...still, ...falling] : []));
+}
+$("stars-switch").addEventListener("click", () => {
+  store.write("stars", !store.read("stars", true));
+  drawSky();
+});
+
+/** Asks before something is removed. */
+let confirmAction = null;
+function askConfirm(title, text, button, action) {
+  $("confirm-title").textContent = title;
+  $("confirm-text").textContent = text;
+  $("confirm-yes").textContent = button;
+  confirmAction = action;
+  $("confirm-dialog").showModal();
+}
+$("confirm-yes").addEventListener("click", async () => {
+  $("confirm-yes").disabled = true;
+  await guard(confirmAction);
+  $("confirm-yes").disabled = false;
+  $("confirm-dialog").close();
+});
+
+/** A small "⋯" button with a menu. items: [icon, text, action, isDanger] */
+function menuButton(items) {
+  const button = el("button", { class: "menu-button", "aria-label": "Меню", "aria-expanded": "false" }, "⋯");
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const wasOpen = button.getAttribute("aria-expanded") === "true";
+    closeMenus();
+    if (wasOpen) return;
+    button.setAttribute("aria-expanded", "true");
+    button.after(
+      el("div", { class: "menu" }, ...items.map(([name, text, action, danger]) => el("button", { class: danger ? "danger" : "", onclick: action }, icon(name), text))),
+    );
+  });
+  return button;
+}
+
+function closeMenus() {
+  for (const menu of document.querySelectorAll(".menu")) menu.remove();
+  for (const button of document.querySelectorAll(".menu-button")) button.setAttribute("aria-expanded", "false");
+}
+document.addEventListener("click", closeMenus);
+document.addEventListener("keydown", (event) => event.key === "Escape" && closeMenus());
 
 // ---------------------------------------------------------------------------
 // Settings data
@@ -176,6 +275,154 @@ function saveSettings(changes) {
 const saveSoon = debounce(() => guard(() => saveSettings({})), 400);
 
 // ---------------------------------------------------------------------------
+// Accounts, skins and cosmetics
+// ---------------------------------------------------------------------------
+
+let renaming = false;
+
+function showCharacter() {
+  CharacterView.hat = store.read("hat", "");
+  CharacterView.skin = store.read(`skin-${settings.username}`, "");
+}
+
+function drawAccounts() {
+  const name = settings.username;
+  $("profile-name").textContent = name;
+  setPicture($("profile-avatar"), headUrl(name), name);
+  showCharacter();
+
+  $("account-name").textContent = name;
+  $("skin-reset").hidden = !store.read(`skin-${name}`, "");
+  $("account-remove").disabled = settings.accounts.length < 2;
+  $("account-list").replaceChildren(
+    ...settings.accounts.map((account) =>
+      el(
+        "button",
+        { class: "account", "aria-pressed": String(account === name), onclick: () => chooseAccount(account) },
+        avatar(account),
+        el("span", {}, el("strong", {}, account), el("small", {}, "Без пароля")),
+      ),
+    ),
+  );
+  guard(async () => {
+    const uuid = await invoke("get_offline_uuid", { username: name });
+    if (settings.username === name) $("uuid").textContent = uuid;
+  });
+}
+
+function chooseAccount(name) {
+  settings.username = name;
+  saveSoon();
+  drawAccounts();
+}
+
+function openAccountDialog(rename) {
+  renaming = rename;
+  $("account-dialog-title").textContent = rename ? "Изменить ник" : "Новый аккаунт";
+  $("account-save").textContent = rename ? "Сохранить" : "Добавить";
+  $("account-hint").textContent = rename
+    ? "Игра считает новый ник другим игроком: вещи в старых мирах и на серверах останутся у старого ника."
+    : "Ник для игры без пароля. На серверы с проверкой Microsoft с ним не пустят.";
+  $("account-input").value = rename ? settings.username : "";
+  $("account-error").hidden = true;
+  $("account-dialog").showModal();
+}
+$("account-add").addEventListener("click", () => openAccountDialog(false));
+$("account-rename").addEventListener("click", () => openAccountDialog(true));
+$("account-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = $("account-input").value.trim();
+  const old = settings.username;
+  const others = renaming ? settings.accounts.filter((account) => account !== old) : settings.accounts;
+  const taken = others.some((account) => account.toLowerCase() === name.toLowerCase());
+  if (!NAME_RULE.test(name) || taken) {
+    $("account-error").textContent = taken ? "Такой аккаунт уже есть." : NAME_HELP;
+    $("account-error").hidden = false;
+    return;
+  }
+  if (renaming) {
+    const skin = store.read(`skin-${old}`, "");
+    store.write(`skin-${old}`, "");
+    if (skin) store.write(`skin-${name}`, skin);
+    settings.accounts = settings.accounts.map((account) => (account === old ? name : account));
+  } else {
+    settings.accounts = [...settings.accounts, name];
+  }
+  chooseAccount(name);
+  $("account-dialog").close();
+});
+$("account-remove").addEventListener("click", () => {
+  const name = settings.username;
+  askConfirm(`Удалить аккаунт ${name}?`, "Ник пропадёт только из лаунчера. Миры и сборки останутся.", "Удалить", () => {
+    settings.accounts = settings.accounts.filter((account) => account !== name);
+    store.write(`skin-${name}`, "");
+    chooseAccount(settings.accounts[0]);
+  });
+});
+$("account-hats").addEventListener("click", () => openTab("cosmetics"));
+$("copy-uuid").addEventListener("click", () => copyText($("uuid").textContent, "UUID скопирован."));
+$("skin-load").addEventListener("click", () => $("skin-file").click());
+$("skin-file").addEventListener("change", () =>
+  guard(async () => {
+    const file = $("skin-file").files[0];
+    $("skin-file").value = "";
+    if (!file) return;
+    if (file.size > 100_000) throw new Error("Файл слишком большой. Нужен скин PNG 64×64 или 64×32.");
+    store.write(`skin-${settings.username}`, await CharacterView.readSkin(file));
+    drawAccounts();
+    toast("Скин загружен.");
+  }),
+);
+$("skin-reset").addEventListener("click", () => {
+  store.write(`skin-${settings.username}`, "");
+  drawAccounts();
+});
+
+function drawHats() {
+  const worn = store.read("hat", "");
+  const search = $("hat-search").value.trim().toLowerCase();
+  const found = HATS.filter(([, name]) => name.toLowerCase().includes(search));
+  $("hat-count").textContent = String(HATS.length);
+  $("hat-list").replaceChildren(
+    ...found.map(([id, name]) =>
+      el(
+        "button",
+        { class: "hat", "aria-pressed": String(id === worn), onclick: () => wearHat(id === worn ? "" : id) },
+        el("img", { src: `hats/${id}.webp`, alt: "", loading: "lazy" }),
+        el("strong", {}, name),
+        el("span", { class: "hint" }, id === worn ? "Надета" : "Примерить"),
+      ),
+    ),
+  );
+  if (!found.length) $("hat-list").append(el("div", { class: "empty" }, "Такой шляпы нет."));
+  $("hat-name").textContent = HATS.find(([id]) => id === worn)?.[1] ?? "Без шляпы";
+  $("hat-off").hidden = !worn;
+}
+
+function wearHat(id) {
+  store.write("hat", id);
+  showCharacter();
+  drawHats();
+}
+$("hat-search").addEventListener("input", drawHats);
+$("hat-off").addEventListener("click", () => wearHat(""));
+
+// The character looks at the mouse on the home page and can be turned by hand elsewhere.
+document.addEventListener("mousemove", (event) => {
+  const limit = (value, border) => Math.max(-border, Math.min(border, value));
+  CharacterView.look = { y: limit((event.clientX / innerWidth - 0.44) * 90, 45), x: limit((event.clientY / innerHeight - 0.32) * 44, 22) };
+});
+for (const canvas of document.querySelectorAll("canvas.figure")) {
+  canvas.addEventListener("pointerdown", (event) => canvas.setPointerCapture(event.pointerId));
+  canvas.addEventListener("pointermove", (event) => {
+    if (!canvas.hasPointerCapture(event.pointerId)) return;
+    CharacterView.cam.yaw += event.movementX * 0.6;
+    CharacterView.cam.pitch = Math.max(-25, Math.min(40, CharacterView.cam.pitch + event.movementY * 0.4));
+  });
+}
+Object.assign(CharacterView.cam, { yaw: 24, pitch: 6, zoom: 0.62 });
+
+// ---------------------------------------------------------------------------
 // Builds
 // ---------------------------------------------------------------------------
 
@@ -186,13 +433,13 @@ let wantedLoader = "fabric"; // what the player clicked
 let newLoader = "fabric"; // what the chosen version allows
 
 const currentBuild = () => builds.find((build) => build.id === settings.buildId);
-const loaderName = (build) => (build.loader === "fabric" ? "Fabric" : "Vanilla");
 const usesMods = (build) => build.loader === "fabric";
+const describeVersion = (build) => `${usesMods(build) ? "Fabric" : "Vanilla"} ${build.version}`;
 
-function describeBuild(build) {
-  const kind = usesMods(build) ? "mod" : "resource pack";
+function describeContent(build) {
   const count = build.contentCount;
-  return `${loaderName(build)} ${build.version}, ${count ? `${count} ${kind}${count > 1 ? "s" : ""}` : `no ${kind}s yet`}`;
+  const words = usesMods(build) ? ["мод", "мода", "модов"] : ["ресурспак", "ресурспака", "ресурспаков"];
+  return count ? `${count} ${plural(count, ...words)}` : usesMods(build) ? "Без модов" : "Без ресурспаков";
 }
 
 async function loadBuilds() {
@@ -204,26 +451,32 @@ async function loadBuilds() {
   showBuilds();
 }
 
-/** Shows the builds in the Play tab, the Builds tab and the Workshop. */
+/** Shows the builds on the home page, in the Builds tab and next to the mods. */
 function showBuilds() {
-  for (const select of document.querySelectorAll(".build-select")) {
-    select.replaceChildren(...builds.map((build) => el("option", { value: build.id }, build.name)));
-    select.value = settings.buildId;
-    select.hidden = !builds.length;
-  }
   const build = currentBuild();
-  $("hero-title").textContent = build ? build.name : "Create your first build";
-  $("hero-loader").textContent = build ? describeBuild(build) : "Choose a Minecraft version, then add mods to it.";
+  $("hero-title").textContent = build ? build.name : "Создайте первую сборку";
+  $("hero-loader").textContent = build ? `${describeVersion(build)}, ${describeContent(build).toLowerCase()}` : "Выберите версию Minecraft, потом добавьте моды.";
   $("play-add-mods").hidden = !build;
-  $("play-add-mods").textContent = build && !usesMods(build) ? "Add resource packs" : "Add mods from the Workshop";
   $("open-game-folder").hidden = !build;
-  $("launch").textContent = launchLabel();
-  if (launchState === "idle") $("launch-message").textContent = idleMessage();
+  $("launch-label").textContent = launchLabel();
 
-  $("build-list").replaceChildren(...builds.map(buildCard));
-  if (!builds.length) {
-    $("build-list").append(el("div", { class: "empty" }, "A build is a separate game with its own version, mods and worlds. You have none yet."));
+  $("side-builds").replaceChildren(
+    ...builds.map((item) =>
+      el(
+        "button",
+        { class: "side-item", "aria-pressed": String(item === build), onclick: () => selectBuild(item.id) },
+        el("strong", {}, item.name),
+        el("span", { class: "hint" }, describeVersion(item)),
+      ),
+    ),
+  );
+  for (const select of document.querySelectorAll(".build-select")) {
+    select.replaceChildren(...builds.map((item) => el("option", { value: item.id }, item.name)));
+    select.value = settings.buildId;
   }
+  $("build-count").textContent = builds.length ? String(builds.length) : "";
+  $("build-list").replaceChildren(...builds.map(buildCard));
+  if (!builds.length) $("build-list").append(el("div", { class: "empty" }, "Сборка — это отдельная игра со своей версией, модами и мирами. Пока нет ни одной."));
 }
 
 function buildCard(build) {
@@ -238,29 +491,36 @@ function buildCard(build) {
   };
   return el(
     "article",
-    { class: "build" },
-    el("span", { class: `avatar build-icon ${build.loader}` }, build.name.charAt(0).toUpperCase()),
+    { class: build.id === settings.buildId ? "build selected" : "build" },
     el(
       "div",
-      { class: "build-body" },
-      el("strong", {}, build.name),
-      el("span", { class: "hint" }, describeBuild(build)),
-      el(
-        "div",
-        { class: "build-links" },
-        el("button", { class: "link", onclick: openWorkshop }, usesMods(build) ? "Add mods" : "Add resource packs"),
-        el("button", { class: "link", onclick: () => openFolder("game", build.id) }, "Open folder"),
-        el("button", { class: "link", onclick: () => openBuildDialog(build) }, "Rename"),
-        el("button", { class: "link danger", onclick: () => askDelete(build) }, "Delete"),
-      ),
+      { class: "build-head" },
+      el("span", { class: "cube" }, icon("cube")),
+      el("div", { class: "build-title" }, el("strong", {}, build.name), el("span", { class: "tag" }, describeVersion(build))),
+      menuButton([
+        ["folder", "Открыть папку", () => openFolder("game", build.id)],
+        ["mods", usesMods(build) ? "Моды" : "Ресурспаки", openWorkshop],
+        ["edit", "Переименовать", () => openBuildDialog(build)],
+        ["trash", "Удалить", () => deleteBuild(build), true],
+      ]),
     ),
-    el("button", { class: "btn primary", disabled: launchState !== "idle", onclick: play }, "Play"),
+    el("span", { class: "build-mods" }, icon("mods"), describeContent(build)),
+    el("button", { class: "btn primary", disabled: launchState !== "idle", onclick: play }, icon("play"), "Играть"),
   );
+}
+
+function deleteBuild(build) {
+  askConfirm(`Удалить сборку ${build.name}?`, "Её миры, моды и настройки отправятся в корзину Windows.", "Удалить", async () => {
+    await invoke("delete_build", { buildId: build.id });
+    toast(`${build.name}: в корзине.`);
+    await loadBuilds();
+  });
 }
 
 function selectBuild(id) {
   settings.buildId = id;
   showInstalled = false;
+  modCategory = "";
   saveSoon();
   showBuilds();
   if (currentTab === "mods") refreshMods();
@@ -279,15 +539,15 @@ function showLoaderChoice() {
     button.setAttribute("aria-pressed", String(button.dataset.loader === newLoader));
     button.disabled = button.dataset.loader === "fabric" && !fabricPossible;
   }
-  if (!fabricPossible) $("loader-note").textContent = "Fabric is not ready for this version yet.";
-  else if (newLoader === "fabric") $("loader-note").textContent = "Fabric is needed for mods.";
-  else $("loader-note").textContent = "Vanilla cannot load mods, only resource packs.";
+  if (!fabricPossible) $("loader-note").textContent = "Для этой версии Fabric ещё не вышел.";
+  else if (newLoader === "fabric") $("loader-note").textContent = "Fabric нужен для модов.";
+  else $("loader-note").textContent = "Vanilla не загружает моды, только ресурспаки.";
 }
 
 async function loadVersions() {
   versions = await invoke("get_versions");
   $("build-version").replaceChildren(
-    ...versions.map((version, index) => el("option", { value: version.id }, index === 0 ? `${version.id} (newest)` : version.id)),
+    ...versions.map((version, index) => el("option", { value: version.id }, index === 0 ? `${version.id} (новейшая)` : version.id)),
   );
 }
 
@@ -298,8 +558,8 @@ function showBuildError(message) {
 
 async function openBuildDialog(build = null) {
   editedBuild = build;
-  $("build-dialog-title").textContent = build ? "Rename build" : "New build";
-  $("build-save").textContent = build ? "Save" : "Create build";
+  $("build-dialog-title").textContent = build ? "Переименовать сборку" : "Новая сборка";
+  $("build-save").textContent = build ? "Сохранить" : "Создать";
   $("build-name").value = build?.name ?? "";
   $("build-game").hidden = Boolean(build);
   $("build-save").disabled = false;
@@ -311,7 +571,7 @@ async function openBuildDialog(build = null) {
   wantedLoader = "fabric";
   if (!versions.length) {
     $("build-save").disabled = true;
-    $("build-version").replaceChildren(el("option", {}, "Loading versions..."));
+    $("build-version").replaceChildren(el("option", {}, "Загружаю версии..."));
     try {
       await loadVersions();
     } catch (error) {
@@ -335,7 +595,6 @@ for (const button of document.querySelectorAll(".loader-button")) {
   });
 }
 $("build-version").addEventListener("change", showLoaderChoice);
-$("build-cancel").addEventListener("click", () => $("build-dialog").close());
 $("build-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = $("build-name").value.trim();
@@ -346,11 +605,9 @@ $("build-form").addEventListener("submit", async (event) => {
       await loadBuilds();
     } else {
       const build = await invoke("create_build", { name, version: $("build-version").value, loader: newLoader });
-      settings.buildId = build.id;
-      showInstalled = false;
-      saveSoon();
+      selectBuild(build.id);
       await loadBuilds();
-      toast(`${build.name} created. Now you can add ${usesMods(build) ? "mods" : "resource packs"}.`);
+      toast(`Сборка ${build.name} готова. Теперь добавьте ${usesMods(build) ? "моды" : "ресурспаки"}.`);
       openTab("mods");
     }
     $("build-dialog").close();
@@ -361,126 +618,22 @@ $("build-form").addEventListener("submit", async (event) => {
   }
 });
 
-// ----- Delete -----
-
-let buildToDelete = null;
-
-function askDelete(build) {
-  buildToDelete = build;
-  $("delete-title").textContent = `Delete ${build.name}?`;
-  $("delete-dialog").showModal();
-}
-$("delete-cancel").addEventListener("click", () => $("delete-dialog").close());
-$("delete-confirm").addEventListener("click", async () => {
-  const build = buildToDelete;
-  $("delete-confirm").disabled = true;
-  await guard(async () => {
-    await invoke("delete_build", { buildId: build.id });
-    toast(`${build.name} moved to the Recycle Bin.`);
-  });
-  $("delete-confirm").disabled = false;
-  $("delete-dialog").close();
-  await guard(loadBuilds);
-});
-
 // ---------------------------------------------------------------------------
-// Play
+// Home: starting the game
 // ---------------------------------------------------------------------------
 
 let launchState = "idle";
 let playingVersion = ""; // Minecraft version of the running build
 
-/** Draws a blocky night landscape behind the title. */
-function drawHero() {
-  const canvas = $("hero-art");
-  const block = 8;
-  const width = Math.ceil(canvas.clientWidth / block);
-  const height = Math.ceil(canvas.clientHeight / block);
-  if (!width || !height) return;
-  canvas.width = width;
-  canvas.height = height;
-  const paint = canvas.getContext("2d");
-  const random = (x, y) => {
-    const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-    return value - Math.floor(value);
-  };
-  const sky = ["#0f1a22", "#11212a", "#132a31", "#163539", "#1b4240", "#235247"];
-  for (let y = 0; y < height; y++) {
-    paint.fillStyle = sky[Math.min(sky.length - 1, Math.floor((y / height) * sky.length))];
-    paint.fillRect(0, y, width, 1);
-  }
-  paint.fillStyle = "#dfeee6";
-  for (let i = 0; i < 40; i++) {
-    const x = Math.floor(random(i, 1) * width);
-    const y = Math.floor(random(i, 2) * height * 0.5);
-    if (x < 46 && y < 15) continue; // keep the title easy to read
-    paint.globalAlpha = 0.25 + random(i, 3) * 0.5;
-    paint.fillRect(x, y, 1, 1);
-  }
-  paint.globalAlpha = 1;
-  paint.fillRect(Math.floor(width * 0.7), Math.floor(height * 0.2), 5, 5);
-
-  const layers = [
-    { base: 0.5, waves: 3.4, seed: 1, top: "#1d4a40", soil: "#19403a", dark: "#173b36" },
-    { base: 0.66, waves: 2.6, seed: 5, top: "#23694a", soil: "#1b4c3b", dark: "#184335" },
-    { base: 0.84, waves: 1.8, seed: 9, top: "#34a767", soil: "#3b3029", dark: "#322823" },
-  ];
-  for (const layer of layers) {
-    for (let x = 0; x < width; x++) {
-      const step = Math.floor(x / 2);
-      const wave = Math.sin(step * 0.13 + layer.seed) + Math.sin(step * 0.31 + layer.seed * 2) * 0.5;
-      const ground = Math.round(height * layer.base + wave * layer.waves);
-      for (let y = ground; y < height; y++) {
-        paint.fillStyle = y === ground ? layer.top : random(x + layer.seed, y) > 0.72 ? layer.dark : layer.soil;
-        paint.fillRect(x, y, 1, 1);
-      }
-      // A few block trees on the two front hills.
-      if (layer.seed > 1 && x % 2 === 0 && x > 4 && x < width - 5 && random(step, layer.seed) > 0.9) {
-        paint.fillStyle = "#3a2c22";
-        paint.fillRect(x, ground - 3, 1, 3);
-        paint.fillStyle = layer.seed === 5 ? "#1e5a41" : "#2a8a56";
-        paint.fillRect(x - 2, ground - 6, 5, 3);
-        paint.fillRect(x - 1, ground - 7, 3, 1);
-      }
-    }
-  }
-}
-window.addEventListener("resize", debounce(() => currentTab === "play" && drawHero(), 100));
-
-const showProfilePicture = debounce((name) => setPicture($("profile-avatar"), headUrl(name), name), 500);
-
-async function showNickname(name) {
-  const valid = NAME_RULE.test(name);
-  $("nickname-error").hidden = valid;
-  $("nickname-error").textContent = valid ? "" : NAME_HELP;
-  $("copy-uuid").hidden = !valid;
-  if (!valid) return false;
-  $("profile-name").textContent = name;
-  showProfilePicture(name);
-  const uuid = await invoke("get_offline_uuid", { username: name });
-  if ($("nickname").value.trim() === name) $("uuid").textContent = uuid;
-  return true;
-}
-
-$("nickname").addEventListener("input", () => {
-  const name = $("nickname").value.trim();
-  guard(() => showNickname(name));
-  if (NAME_RULE.test(name)) {
-    settings.username = name;
-    saveSoon();
-  }
-});
-$("copy-uuid").addEventListener("click", () =>
-  guard(async () => {
-    await navigator.clipboard.writeText($("uuid").textContent);
-    toast("UUID copied.");
-  }),
-);
 $("play-add-mods").addEventListener("click", () => openTab("mods"));
 $("open-game-folder").addEventListener("click", () => openFolder("game"));
 
+const LAUNCH_LABELS = { downloading: "Загрузка...", launching: "Запускаю...", playing: "В игре" };
+const launchLabel = () => LAUNCH_LABELS[launchState] ?? (builds.length ? "Играть" : "Создать сборку");
+
 function showProgress(percent, file = "", size = "") {
   const active = percent !== null;
+  $("progress").hidden = !active;
   $("progress-fill").style.width = `${active ? percent : 0}%`;
   $("progress").setAttribute("aria-valuenow", String(Math.round(percent ?? 0)));
   $("launch-percent").textContent = active ? `${Math.floor(percent)}%` : "";
@@ -488,25 +641,22 @@ function showProgress(percent, file = "", size = "") {
   $("launch-size").textContent = size;
 }
 
-const LAUNCH_LABELS = { downloading: "Downloading...", launching: "Launching...", playing: "Playing" };
-
-const idleMessage = () => (builds.length ? "Ready to play" : "Create a build to start playing");
-const launchLabel = () => LAUNCH_LABELS[launchState] ?? (builds.length ? "Play" : "Create build");
-
 function showLaunchStatus(status) {
   launchState = status.state;
   playingVersion = status.version;
-  $("launch").disabled = status.state !== "idle";
-  $("launch-message").textContent = status.message || idleMessage();
-  if (status.state !== "downloading") showProgress(null);
+  $("launch").disabled = launchState !== "idle";
+  $("launch-info").hidden = launchState === "idle";
+  $("launch-message").textContent = status.message;
+  CharacterView.fps = launchState === "playing" ? 30 : 60; // leave the graphics card to the game
+  if (launchState !== "downloading") showProgress(null);
   showBuilds();
   updatePresence();
 }
 
 function showDownload(step) {
   if (launchState !== "downloading") return;
-  $("launch-message").textContent = `Downloading Minecraft ${playingVersion}`;
-  showProgress(step.percent, step.file, `${formatSize(step.downloadedBytes)} of ${formatSize(step.totalBytes)}`);
+  $("launch-message").textContent = `Скачиваю Minecraft ${playingVersion}`;
+  showProgress(step.percent, step.file, `${formatSize(step.downloadedBytes)} из ${formatSize(step.totalBytes)}`);
 }
 
 async function launch() {
@@ -515,15 +665,9 @@ async function launch() {
     openBuildDialog();
     return;
   }
-  if (!NAME_RULE.test($("nickname").value.trim())) {
-    toast(NAME_HELP, true);
-    $("nickname").focus();
-    return;
-  }
   $("launch").disabled = true;
   try {
-    await saveSettings({ username: $("nickname").value.trim() });
-    toast(`Preparing ${build.name}...`);
+    await saveSettings({});
     await invoke("launch_game", { buildId: build.id });
   } catch (error) {
     toast(errorText(error), true);
@@ -541,11 +685,10 @@ function gameExited(result) {
   }
   crashLog = result.logTail;
   $("crash-message").textContent = result.message;
-  $("crash-log").textContent = crashLog || "The game did not write a log.";
+  $("crash-log").textContent = crashLog || "Игра не записала лог.";
   if (!$("crash").open) $("crash").showModal();
   scrollDown($("crash-log"));
 }
-$("crash-close").addEventListener("click", () => $("crash").close());
 $("crash-ask").addEventListener("click", () => {
   $("crash").close();
   openTab("ai");
@@ -553,47 +696,70 @@ $("crash-ask").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Mod Workshop
+// Mods (Modrinth)
 // ---------------------------------------------------------------------------
+
+const MOD_CATEGORIES = [
+  ["optimization", "Оптимизация"], ["utility", "Полезное"], ["decoration", "Декор"], ["equipment", "Снаряжение"],
+  ["food", "Еда"], ["mobs", "Мобы"], ["worldgen", "Мир"], ["adventure", "Приключения"],
+  ["technology", "Технологии"], ["magic", "Магия"], ["storage", "Хранение"], ["transportation", "Транспорт"],
+  ["social", "Общение"], ["library", "Библиотеки"],
+];
+const PACK_CATEGORIES = [
+  ["vanilla-like", "Как ваниль"], ["realistic", "Реализм"], ["simplistic", "Простые"], ["themed", "Тематические"],
+  ["combat", "PvP"], ["decoration", "Декор"], ["tweaks", "Мелочи"], ["utility", "Полезное"],
+];
 
 let modSearchNumber = 0; // answers of older searches are ignored
 let modPage = 0;
+let modCategory = "";
 let showInstalled = false;
-const installing = new Set();
+const busyMods = new Set();
 
-const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat("ru", { notation: "compact", maximumFractionDigits: 1 });
 const modKey = (id, buildId = settings.buildId) => `${id}@${buildId}`;
 
 function refreshMods() {
   const build = currentBuild();
   $("mods-need-build").hidden = Boolean(build);
   $("workshop").hidden = !build;
-  $("open-mods-folder").hidden = !build;
+  showSidePanel();
   if (!build) return undefined;
-  const packs = !usesMods(build);
-  $("mods-title").textContent = packs ? "Resource Packs" : "Mod Workshop";
-  $("open-mods-folder").querySelector("span").textContent = packs ? "Open resource packs folder" : "Open mods folder";
-  $("mods-note").textContent = packs
-    ? `Resource packs for ${build.version}. This build is Vanilla; mods need a Fabric build.`
-    : `Mods for Fabric ${build.version}. Required extra mods are installed automatically.`;
+  const mods = usesMods(build);
+  $("mods-title").textContent = mods ? "Моды" : "Ресурспаки";
+  $("open-mods-folder").querySelector("span").textContent = mods ? "Папка модов" : "Папка ресурспаков";
+  $("mods-note").textContent = mods
+    ? `Для Fabric ${build.version}. Нужные дополнительные моды ставятся сами.`
+    : `Для Minecraft ${build.version}. Это сборка Vanilla, а для модов нужна сборка на Fabric.`;
   $("show-installed").setAttribute("aria-pressed", String(showInstalled));
+  $("categories").replaceChildren(
+    ...(mods ? MOD_CATEGORIES : PACK_CATEGORIES).map(([id, name]) =>
+      el("button", { "aria-pressed": String(id === modCategory && !showInstalled), onclick: () => chooseCategory(id) }, name),
+    ),
+  );
   return showInstalled ? loadInstalled() : searchMods(0);
 }
 
+function chooseCategory(id) {
+  modCategory = id === modCategory && !showInstalled ? "" : id;
+  showInstalled = false;
+  refreshMods();
+}
+
 function showInstalledCount(count) {
-  $("installed-count").textContent = count ? `(${count})` : "";
+  $("installed-count").textContent = count ? `· ${count}` : "";
 }
 
 async function searchMods(page) {
   const number = ++modSearchNumber;
   const list = $("mod-list");
-  if (page === 0) list.replaceChildren(...Array.from({ length: 5 }, () => el("div", { class: "skeleton" })));
+  if (page === 0) list.replaceChildren(...Array.from({ length: 6 }, () => el("div", { class: "skeleton" })));
   $("load-more").hidden = page === 0;
   $("load-more").disabled = true;
   const { buildId } = settings;
   try {
     const [result, installed] = await Promise.all([
-      invoke("search_mods", { query: $("mod-search").value, buildId, page }),
+      invoke("search_mods", { query: $("mod-search").value, sort: $("mod-sort").value, category: modCategory, buildId, page }),
       invoke("list_installed_mods", { buildId }),
     ]);
     if (number !== modSearchNumber) return;
@@ -602,7 +768,7 @@ async function searchMods(page) {
     const cards = result.mods.map(modCard);
     if (page === 0) {
       list.replaceChildren(...cards);
-      if (!cards.length) list.append(el("div", { class: "empty" }, "Nothing found. Try another word."));
+      if (!cards.length) list.append(el("div", { class: "empty" }, "Ничего не нашлось. Попробуйте другое слово или категорию."));
       $("tab-mods").scrollTop = 0;
     } else {
       list.append(...cards);
@@ -613,9 +779,7 @@ async function searchMods(page) {
     if (page > 0) {
       toast(errorText(error), true);
     } else {
-      list.replaceChildren(
-        el("div", { class: "empty" }, errorText(error), el("button", { class: "btn", onclick: () => searchMods(0) }, "Try again")),
-      );
+      list.replaceChildren(el("div", { class: "empty" }, errorText(error), el("button", { class: "btn", onclick: () => searchMods(0) }, "Попробовать ещё раз")));
     }
   } finally {
     if (number === modSearchNumber) $("load-more").disabled = false;
@@ -623,58 +787,69 @@ async function searchMods(page) {
 }
 
 function modCard(mod) {
-  const icon = el("span", { class: "avatar mod-icon" });
-  setPicture(icon, mod.iconUrl, mod.title);
+  const picture = el("span", { class: "avatar mod-icon" });
+  setPicture(picture, mod.iconUrl, mod.title);
   const action = el("div", { class: "mod-action" });
   showModAction(action, mod);
   return el(
     "article",
     { class: "mod" },
-    icon,
+    picture,
     el(
       "div",
       { class: "mod-body" },
+      el("button", { title: `Открыть на modrinth.com. Автор: ${mod.author}`, onclick: () => guard(() => invoke("open_link", { url: mod.pageUrl })) }, mod.title),
+      el("p", {}, mod.description),
+    ),
+    el(
+      "div",
+      { class: "mod-side" },
       el(
         "div",
-        { class: "mod-title" },
-        el("button", { title: "Open on modrinth.com", onclick: () => guard(() => invoke("open_link", { url: mod.pageUrl })) }, mod.title),
-        el("span", {}, `by ${mod.author}`),
+        { class: "mod-numbers" },
+        el("span", { title: "Скачиваний" }, icon("download"), compact.format(mod.downloads)),
+        el("span", { title: "Лайков" }, icon("heart"), compact.format(mod.follows)),
       ),
-      el("p", {}, mod.description),
-      el("span", { class: "mod-meta" }, `${compact.format(mod.downloads)} downloads`),
+      action,
     ),
-    action,
   );
 }
 
 function showModAction(box, mod) {
+  const busy = busyMods.has(modKey(mod.projectId));
   if (mod.installed) {
-    box.replaceChildren(el("div", { class: "installed-badge" }, "Installed ✓"));
-    return;
+    box.replaceChildren(
+      el("button", { class: "btn", disabled: true }, "✓ Установлено"),
+      el("button", { class: "btn danger", disabled: busy, onclick: () => changeMod(box, mod, false) }, "Удалить"),
+    );
+  } else {
+    box.replaceChildren(el("button", { class: "btn install", disabled: busy, onclick: () => changeMod(box, mod, true) }, busy ? "Ставлю..." : "Установить"));
   }
-  const busy = installing.has(modKey(mod.projectId));
-  box.replaceChildren(
-    el("button", { class: "btn primary", disabled: busy, onclick: () => installMod(box, mod) }, busy ? "Installing..." : "Install"),
-  );
 }
 
-async function installMod(box, mod) {
+/** Installs or removes a mod and updates its buttons. */
+async function changeMod(box, mod, install) {
   const build = currentBuild();
   const key = modKey(mod.projectId, build.id);
-  installing.add(key);
+  busyMods.add(key);
   showModAction(box, mod);
   try {
-    const result = await invoke("install_mod", { projectId: mod.projectId, buildId: build.id });
-    mod.installed = true;
-    const extra = result.installed.length - 1;
-    toast(extra > 0 ? `${mod.title} and ${extra} required mod${extra > 1 ? "s" : ""} added to ${build.name}.` : `${mod.title} added to ${build.name}.`);
-    if (result.missing.length) toast(`Also needed, but not available for ${build.version}: ${result.missing.join(", ")}.`, true);
+    if (install) {
+      const result = await invoke("install_mod", { projectId: mod.projectId, buildId: build.id });
+      const extra = result.installed.length - 1;
+      toast(`${mod.title}: установлено в ${build.name}${extra > 0 ? ` вместе с нужными модами (${extra})` : ""}.`);
+      if (result.missing.length) toast(`Ещё нужны, но не вышли для ${build.version}: ${result.missing.join(", ")}.`, true);
+    } else {
+      await invoke("remove_mod", { projectId: mod.projectId, buildId: build.id });
+      toast(`${mod.title}: удалено.`);
+    }
+    mod.installed = install;
     const installed = await invoke("list_installed_mods", { buildId: build.id });
     if (settings.buildId === build.id) showInstalledCount(installed.length);
   } catch (error) {
     toast(errorText(error), true);
   } finally {
-    installing.delete(key);
+    busyMods.delete(key);
     showModAction(box, mod);
   }
 }
@@ -688,31 +863,28 @@ async function loadInstalled() {
     if (number !== modSearchNumber) return;
     showInstalledCount(installed.length);
     const rows = installed.map((mod) => {
-      const remove = el("button", { class: "btn" }, "Remove");
+      const remove = el("button", { class: "btn danger" }, "Удалить");
       remove.addEventListener("click", async () => {
         remove.disabled = true;
         await guard(async () => {
           await invoke("remove_mod", { projectId: mod.projectId, buildId: build.id });
-          toast(`${mod.title} removed.`);
+          toast(`${mod.title}: удалено.`);
         });
         if (showInstalled) loadInstalled();
       });
-      return el(
-        "article",
-        { class: "mod" },
-        el("div", { class: "mod-body" }, el("strong", {}, mod.title), el("p", { class: "mod-meta" }, `${mod.versionNumber}, ${mod.fileName}`)),
-        remove,
-      );
+      return el("article", { class: "mod" }, el("div", { class: "mod-body" }, el("strong", {}, mod.title), el("p", {}, `${mod.versionNumber}, ${mod.fileName}`)), remove);
     });
     $("mod-list").replaceChildren(...rows);
-    if (!rows.length) $("mod-list").append(el("div", { class: "empty" }, `Nothing is installed in ${build.name} yet.`));
+    if (!rows.length) $("mod-list").append(el("div", { class: "empty" }, `В сборке ${build.name} пока ничего не установлено.`));
   });
 }
 
-$("mod-search").addEventListener("input", debounce(() => {
+function searchAgain() {
   showInstalled = false;
   refreshMods();
-}, 350));
+}
+$("mod-search").addEventListener("input", debounce(searchAgain, 350));
+$("mod-sort").addEventListener("change", searchAgain);
 $("load-more").addEventListener("click", () => searchMods(modPage + 1));
 $("show-installed").addEventListener("click", () => {
   showInstalled = !showInstalled;
@@ -728,7 +900,7 @@ let aiChat = store.read("ai-chat", []);
 let aiBusy = false;
 let aiSession = 0; // changes when the chat is cleared
 
-const SUGGESTIONS = ["How do I craft a brewing stand?", "Which Fabric mods raise my FPS?", "Explain a simple redstone door"];
+const SUGGESTIONS = ["Как скрафтить варочную стойку?", "Какие моды поднимут FPS?", "Как сделать дверь на редстоуне?"];
 
 /** Bold, italic and `code` inside one line. */
 function inlineMarkdown(text) {
@@ -819,13 +991,13 @@ function drawAiChat() {
       ? el("div", { class: "message rich" }, ...markdown(message.content))
       : el("div", { class: "message mine" }, message.shown ?? message.content),
   );
-  if (aiBusy) nodes.push(el("div", { class: "message typing", role: "status", "aria-label": "The AI is writing" }, el("i"), el("i"), el("i")));
+  if (aiBusy) nodes.push(el("div", { class: "message typing", role: "status", "aria-label": "ИИ печатает" }, el("i"), el("i"), el("i")));
   if (!nodes.length) {
     nodes.push(
       el(
         "div",
         { class: "empty" },
-        el("p", {}, "Ask anything about Minecraft, in any language."),
+        el("p", {}, "Спросите что угодно про Minecraft."),
         el("div", { class: "suggestions" }, ...SUGGESTIONS.map((text) => el("button", { class: "btn", onclick: () => askAi(text) }, text))),
       ),
     );
@@ -840,12 +1012,6 @@ function drawAiChat() {
 /** `shown` is a shorter text for the chat window, used for long logs. */
 async function askAi(content, shown) {
   if (aiBusy || !content.trim()) return false;
-  if (!settings.groqApiKey) {
-    toast("Add your free Groq API key in Settings first.", true);
-    openTab("settings");
-    $("set-groq-key").focus();
-    return false;
-  }
   const session = aiSession;
   const question = { role: "user", content: content.trim(), shown };
   aiChat.push(question);
@@ -876,12 +1042,12 @@ async function askAi(content, shown) {
 
 function askAboutLog(log) {
   if (!log) {
-    toast("There is no log to analyze.", true);
+    toast("Лога пока нет.", true);
     return;
   }
   const build = currentBuild();
-  const setup = build ? `Minecraft ${build.version}, ${loaderName(build)}` : "Minecraft";
-  askAi(`Read this Minecraft log (${setup}). Tell me what went wrong and how to fix it.\n\n\`\`\`\n${log}\n\`\`\``, `Please check my last game log (${setup}).`);
+  const setup = build ? describeVersion(build) : "Minecraft";
+  askAi(`Разбери этот лог Minecraft (${setup}). Что пошло не так и как это исправить?\n\n\`\`\`\n${log}\n\`\`\``, `Разбери мой последний лог (${setup}).`);
 }
 
 $("ai-form").addEventListener("submit", (event) => {
@@ -889,7 +1055,7 @@ $("ai-form").addEventListener("submit", (event) => {
   if (aiBusy) return;
   const text = $("ai-input").value;
   if (!text.trim()) return;
-  if (settings.groqApiKey) $("ai-form").reset();
+  $("ai-form").reset();
   askAi(text);
 });
 $("ai-log").addEventListener("click", () => guard(async () => askAboutLog(await invoke("read_game_log", { buildId: settings.buildId }))));
@@ -914,7 +1080,7 @@ let dbKey = ""; // the URL and key it was made with
 let me = null; // my row from "profiles"
 let friends = []; // [{ friendshipId, profile }]
 let incoming = []; // friend requests for me: [{ friendshipId, profile }]
-let sentTo = new Set(); // players who have not answered my request yet
+let sent = []; // my requests without an answer yet
 let openChat = null; // id of the friend whose chat is open
 let chatMessages = [];
 let chatLoad = 0;
@@ -929,7 +1095,7 @@ let registering = false;
 function supabaseReady() {
   if (window.supabase) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const failed = () => reject(new Error("The chat could not be loaded. Check your internet connection and try again."));
+    const failed = () => reject(new Error("Чат не загрузился. Проверьте интернет и попробуйте ещё раз."));
     const timer = setTimeout(failed, 20_000);
     const old = $("supabase-script");
     // A script that already failed never answers again, so load a fresh copy.
@@ -954,21 +1120,23 @@ function dataOf({ data, error }) {
 
 function friendlyDbError(error) {
   const text = error.message || "";
-  if (/fetch|network/i.test(text)) return "No connection to Supabase. Check your internet and the Project URL.";
-  if (/invalid login/i.test(text)) return "Wrong username or password.";
-  if (/already registered/i.test(text) || error.code === "user_already_exists") return "This username is already taken.";
-  if (/email not confirmed/i.test(text)) return "Turn off \"Confirm email\" in Supabase (Authentication, Email provider).";
-  if (/api key|jwt/i.test(text)) return "Supabase does not accept the key. Check it in Settings.";
-  if (error.code === "PGRST205" || error.code === "42P01") return "The database tables are missing. Run the SQL script in Supabase first.";
-  if (error.code === "42501") return "You can only do this with players on your friends list.";
-  if (error.status === 429) return "Too many tries. Wait a few minutes.";
-  return text || "Supabase answered with an unknown error.";
+  if (/fetch|network/i.test(text)) return "Нет связи с Supabase. Проверьте интернет и Project URL.";
+  if (/invalid login/i.test(text)) return "Неверный ник или пароль.";
+  if (/already registered/i.test(text) || error.code === "user_already_exists") return "Этот ник уже занят.";
+  if (/email not confirmed/i.test(text)) return "Выключите Confirm email в Supabase (Authentication, провайдер Email).";
+  if (/api key|jwt/i.test(text)) return "Supabase не принимает ключ. Проверьте его в настройках.";
+  if (error.code === "PGRST205" || error.code === "42P01") return "В базе нет таблиц. Сначала запустите SQL-скрипт в Supabase.";
+  if (error.code === "42501") return "Это можно делать только с друзьями.";
+  if (error.status === 429) return "Слишком много попыток. Подождите несколько минут.";
+  return text || "Supabase ответил неизвестной ошибкой.";
 }
 
 function showFriendsView(name) {
   $("friends-setup").hidden = name !== "setup";
   $("auth-form").hidden = name !== "auth";
-  $("social").hidden = name !== "social";
+  $("people").hidden = name !== "social" || Boolean(openChat);
+  $("chat-window").hidden = name !== "social" || !openChat;
+  showSidePanel();
 }
 
 function showFriendsSetup(text, button, action) {
@@ -998,10 +1166,10 @@ function connectFriends() {
 
 async function openFriendsTab() {
   if (!settings.supabaseUrl || !settings.supabaseAnonKey) {
-    showFriendsSetup("Add your Supabase Project URL and key in Settings to use friends and chat.", "Open Settings", () => openTab("settings"));
+    showFriendsSetup("Чтобы включить друзей и чат, укажите в настройках Project URL и ключ Supabase.", "Открыть настройки", () => openTab("settings"));
     return;
   }
-  if (!me) showFriendsSetup("Connecting...", "Open Settings", () => openTab("settings"));
+  if (!me) showFriendsSetup("Подключаюсь...", "Открыть настройки", () => openTab("settings"));
   try {
     await connectFriends();
     if (me) {
@@ -1012,7 +1180,7 @@ async function openFriendsTab() {
       showAuthForm(false);
     }
   } catch (error) {
-    showFriendsSetup(errorText(error), "Try again", () => openFriendsTab());
+    showFriendsSetup(errorText(error), "Попробовать ещё раз", () => openFriendsTab());
   }
 }
 
@@ -1020,9 +1188,9 @@ async function openFriendsTab() {
 
 function showAuthForm(register) {
   registering = register;
-  $("auth-title").textContent = register ? "Create an account" : "Log in";
-  $("auth-submit").textContent = register ? "Register" : "Log in";
-  $("auth-switch").textContent = register ? "Already registered? Log in" : "No account yet? Register";
+  $("auth-title").textContent = register ? "Регистрация" : "Вход";
+  $("auth-submit").textContent = register ? "Зарегистрироваться" : "Войти";
+  $("auth-switch").textContent = register ? "Уже есть аккаунт? Войти" : "Нет аккаунта? Зарегистрироваться";
   $("auth-hint").hidden = !register;
   $("auth-password").autocomplete = register ? "new-password" : "current-password";
   $("auth-error").hidden = true;
@@ -1074,9 +1242,10 @@ $("sign-out").addEventListener("click", () =>
 
 async function startSocial(userId) {
   const profile = dataOf(await db.from("profiles").select("*").eq("id", userId).maybeSingle());
-  if (!profile) throw new Error("Your profile is missing. Run the SQL script in Supabase and register again.");
+  if (!profile) throw new Error("Профиль не найден. Запустите SQL-скрипт в Supabase и зарегистрируйтесь заново.");
   me = profile;
   $("me-name").textContent = me.username;
+  $("my-code").textContent = me.friend_code;
   try {
     await setPresence();
     await loadPeople();
@@ -1114,17 +1283,13 @@ async function stopSocial() {
   me = null;
   friends = [];
   incoming = [];
-  sentTo = new Set();
+  sent = [];
   openChat = null;
   chatMessages = [];
   unread = {};
   watchedIds = "";
   channels = [];
   await db?.removeAllChannels();
-  $("chat-window").hidden = true;
-  $("chat-empty").hidden = false;
-  $("user-search").value = "";
-  $("user-results").hidden = true;
   showBadge();
   showMyStatus();
 }
@@ -1134,7 +1299,7 @@ async function stopSocial() {
 function showMyStatus() {
   const playing = launchState === "playing";
   $("profile-dot").className = `dot ${playing ? "playing" : me ? "online" : ""}`;
-  $("profile-status").textContent = playing ? "Playing" : me ? "Online" : "Offline mode";
+  $("profile-status").textContent = playing ? "В игре" : me ? "В сети" : "Не в сети";
 }
 
 async function setPresence(state) {
@@ -1156,19 +1321,34 @@ function updatePresence() {
   setPresence().catch(() => {});
 }
 
-function statusOf(profile) {
-  const silent = Date.now() + clockDifference - Date.parse(profile.updated_at) > OFFLINE_AFTER_MS;
-  if (silent || profile.status === "offline") return { dot: "", text: "Offline" };
-  if (profile.status === "playing") return { dot: "playing", text: `Playing Minecraft ${profile.playing_version ?? ""}`.trim() };
-  return { dot: "online", text: "Online" };
+/** "сегодня в 14:05", "вчера", "позавчера" or a date */
+function lastSeen(date) {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const days = Math.ceil((midnight - date) / 86_400_000);
+  if (days <= 0) return `сегодня в ${clockTime.format(date)}`;
+  if (days <= 2) return days === 1 ? "вчера" : "позавчера";
+  return shortDay.format(date);
 }
 
-function statusLine(profile) {
+function statusOf(profile) {
+  const seen = Date.parse(profile.updated_at) - clockDifference; // in the time of this computer
+  if (profile.status === "offline" || Date.now() - seen > OFFLINE_AFTER_MS) {
+    return { kind: "", text: `Был(а) в сети ${lastSeen(new Date(seen))}` };
+  }
+  if (profile.status === "playing") return { kind: "playing", text: `В игре${profile.playing_version ? ` · ${profile.playing_version}` : ""}` };
+  return { kind: "online", text: "В сети" };
+}
+
+function showStatus(box, profile) {
   const status = statusOf(profile);
-  return [el("i", { class: `dot ${status.dot}` }), el("span", {}, status.text)];
+  box.className = `status ${status.kind}`;
+  box.textContent = status.text;
 }
 
 // ----- Friends list and requests -----
+
+let peopleTab = "friends"; // "friends", "incoming" or "sent"
 
 async function loadPeople() {
   if (!me) return;
@@ -1179,11 +1359,10 @@ async function loadPeople() {
   const profiles = ids.length ? dataOf(await db.from("profiles").select("*").in("id", ids)) : [];
   if (me?.id !== myId) return; // logged out in the meantime
   const byId = new Map(profiles.map((profile) => [profile.id, profile]));
-  const entry = (row) => ({ friendshipId: row.id, profile: byId.get(otherId(row)) });
-  const known = rows.filter((row) => byId.has(otherId(row)));
-  friends = known.filter((row) => row.status === "accepted").map(entry);
-  incoming = known.filter((row) => row.status === "pending" && row.receiver_id === myId).map(entry);
-  sentTo = new Set(known.filter((row) => row.status === "pending" && row.sender_id === myId).map(otherId));
+  const people = (test) => rows.filter((row) => byId.has(otherId(row)) && test(row)).map((row) => ({ friendshipId: row.id, profile: byId.get(otherId(row)) }));
+  friends = people((row) => row.status === "accepted");
+  incoming = people((row) => row.status === "pending" && row.receiver_id === myId);
+  sent = people((row) => row.status === "pending" && row.sender_id === myId);
   if (openChat && !friends.some((friend) => friend.profile.id === openChat)) closeChat();
   if (channels.length) watchFriends();
   drawPeople();
@@ -1214,50 +1393,75 @@ function watchFriends() {
   channels.push(channel);
 }
 
+const EMPTY_LISTS = {
+  friends: "Друзей пока нет. Добавьте друга по нику или коду справа.",
+  incoming: "Новых заявок нет.",
+  sent: "Отправленных заявок нет.",
+};
+
 function drawPeople() {
   if (!me) return;
-  $("requests").hidden = !incoming.length;
-  $("requests").replaceChildren(
-    el("h2", {}, "Friend requests"),
-    ...incoming.map(({ friendshipId, profile }) =>
-      el(
-        "div",
-        { class: "person" },
-        avatar(profile.username),
-        el(
-          "div",
-          {},
-          el("strong", {}, profile.username),
-          el(
-            "div",
-            { class: "person-actions" },
-            el("button", { class: "link", onclick: () => acceptRequest(friendshipId, profile.username) }, "Accept"),
-            el("button", { class: "link danger", onclick: () => deleteFriendship(friendshipId) }, "Decline"),
-          ),
-        ),
-      ),
-    ),
-  );
-
-  const order = (friend) => (statusOf(friend.profile).dot ? 0 : 1);
-  const sorted = [...friends].sort((a, b) => order(a) - order(b) || a.profile.username.localeCompare(b.profile.username));
-  const rows = sorted.map(({ profile }) => {
-    const row = el(
-      "button",
-      { class: "person", onclick: () => startChat(profile.id) },
-      avatar(profile.username),
-      el("div", {}, el("strong", {}, profile.username), el("span", { class: "status" }, ...statusLine(profile))),
-      unread[profile.id] ? el("span", { class: "badge" }, String(unread[profile.id])) : null,
-    );
-    if (profile.id === openChat) row.setAttribute("aria-current", "true");
-    return row;
-  });
-  $("friend-list").replaceChildren(...rows);
-  if (!rows.length) $("friend-list").append(el("div", { class: "empty" }, "No friends yet. Find a player above and send a request."));
+  const lists = { friends, incoming, sent };
+  const names = { friends: "Друзья", incoming: "Заявки", sent: "Отправленные" };
+  for (const button of document.querySelectorAll(".people-tab")) {
+    const { list } = button.dataset;
+    button.textContent = `${names[list]} · ${lists[list].length}`;
+    button.setAttribute("aria-pressed", String(list === peopleTab));
+  }
+  const order = (person) => (statusOf(person.profile).kind ? 0 : 1);
+  const sorted = [...lists[peopleTab]].sort((a, b) => order(a) - order(b) || a.profile.username.localeCompare(b.profile.username));
+  const rows = sorted.map(peopleTab === "friends" ? friendRow : requestRow);
+  $("people-list").replaceChildren(...rows);
+  if (!rows.length) $("people-list").append(el("div", { class: "empty" }, EMPTY_LISTS[peopleTab]));
 
   const partner = friends.find((friend) => friend.profile.id === openChat);
-  if (partner) $("chat-status").replaceChildren(...statusLine(partner.profile));
+  if (partner) showStatus($("chat-status"), partner.profile);
   showBadge();
+}
+
+function friendRow({ friendshipId, profile }) {
+  const status = statusOf(profile);
+  const picture = avatar(profile.username);
+  picture.append(el("i", { class: `dot ${status.kind}` }));
+  const count = unread[profile.id];
+  return el(
+    "div",
+    { class: "person" },
+    el(
+      "button",
+      { class: "person-main", title: "Открыть чат", onclick: () => startChat(profile.id) },
+      picture,
+      el("span", {}, el("strong", {}, profile.username), el("span", { class: `status ${status.kind}` }, status.text)),
+      count ? el("span", { class: "badge" }, String(count)) : null,
+    ),
+    menuButton([
+      ["send", "Написать", () => startChat(profile.id)],
+      [
+        "trash",
+        "Удалить из друзей",
+        () => askConfirm(`Удалить ${profile.username} из друзей?`, "Чтобы снова переписываться, нужна будет новая заявка.", "Удалить", () => deleteFriendship(friendshipId)),
+        true,
+      ],
+    ]),
+  );
+}
+
+function requestRow({ friendshipId, profile }) {
+  const mine = peopleTab === "sent";
+  return el(
+    "div",
+    { class: "person" },
+    el("span", { class: "person-main" }, avatar(profile.username), el("strong", {}, profile.username)),
+    mine ? null : el("button", { class: "btn install", onclick: () => guard(() => acceptRequest(friendshipId, profile.username)) }, "Принять"),
+    el("button", { class: "btn danger", onclick: () => guard(() => deleteFriendship(friendshipId)) }, mine ? "Отменить" : "Отклонить"),
+  );
+}
+
+for (const button of document.querySelectorAll(".people-tab")) {
+  button.addEventListener("click", () => {
+    peopleTab = button.dataset.list;
+    drawPeople();
+  });
 }
 
 function showBadge() {
@@ -1266,64 +1470,52 @@ function showBadge() {
   $("friends-badge").textContent = count > 99 ? "99+" : String(count);
 }
 
-const acceptRequest = (id, name) =>
-  guard(async () => {
-    dataOf(await db.from("friendships").update({ status: "accepted" }).eq("id", id));
-    toast(`${name} is now your friend.`);
-    await loadPeople();
-  });
+async function acceptRequest(id, name) {
+  dataOf(await db.from("friendships").update({ status: "accepted" }).eq("id", id));
+  toast(`${name} теперь у вас в друзьях.`);
+  await loadPeople();
+}
 
-const deleteFriendship = (id) =>
-  guard(async () => {
-    dataOf(await db.from("friendships").delete().eq("id", id));
-    await loadPeople();
-  });
+async function deleteFriendship(id) {
+  dataOf(await db.from("friendships").delete().eq("id", id));
+  await loadPeople();
+}
 
-let userSearchNumber = 0;
-
-async function searchUsers() {
-  const number = ++userSearchNumber;
-  const text = $("user-search").value.trim();
-  const box = $("user-results");
-  if (!/^\w{2,16}$/.test(text)) {
-    box.hidden = !text;
-    box.replaceChildren(el("div", { class: "empty" }, "Type at least 2 letters of the username."));
-    return;
+/** Finds a player by the 10-digit friend code or by the exact username. */
+async function findPlayer(text) {
+  if (/^\d{10}$/.test(text)) {
+    const byCode = dataOf(await db.from("profiles").select("*").eq("friend_code", text).maybeSingle());
+    if (byCode) return byCode;
   }
-  await guard(async () => {
-    const pattern = `%${text.replaceAll("_", "\\_")}%`;
-    const found = dataOf(await db.from("profiles").select("*").ilike("username", pattern).neq("id", me.id).order("username").limit(10));
-    if (number !== userSearchNumber) return;
-    box.hidden = false;
-    box.replaceChildren(
-      ...found.map((profile) => el("div", { class: "person" }, avatar(profile.username), el("div", {}, el("strong", {}, profile.username)), userAction(profile))),
-    );
-    if (!found.length) box.append(el("div", { class: "empty" }, "No player with this name."));
-  });
+  if (!NAME_RULE.test(text)) throw new Error("Введите ник или код дружбы из 10 цифр.");
+  return dataOf(await db.from("profiles").select("*").ilike("username", text.replaceAll("_", "\\_")).maybeSingle());
 }
 
-function userAction(profile) {
-  if (friends.some((friend) => friend.profile.id === profile.id)) return el("span", { class: "hint" }, "Friend");
-  if (sentTo.has(profile.id)) return el("span", { class: "hint" }, "Sent");
-  const request = incoming.find((item) => item.profile.id === profile.id);
-  const button = el("button", { class: "link" }, request ? "Accept" : "Add");
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    if (request) await acceptRequest(request.friendshipId, profile.username);
-    else {
-      await guard(async () => {
-        const { error } = await db.from("friendships").insert({ sender_id: me.id, receiver_id: profile.id });
-        // 23505: the other player sent a request at the same moment.
-        if (error && error.code !== "23505") throw new Error(friendlyDbError(error));
-        toast(error ? "There already is a request between you two." : `Request sent to ${profile.username}.`);
-        await loadPeople();
-      });
+$("add-friend").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = $("add-friend-input").value.trim();
+  if (!text) return;
+  $("add-friend-button").disabled = true;
+  await guard(async () => {
+    const player = await findPlayer(text);
+    if (!player) throw new Error("Такого игрока нет. Проверьте ник или код.");
+    if (player.id === me.id) throw new Error("Это вы сами.");
+    if (friends.some((friend) => friend.profile.id === player.id)) throw new Error(`${player.username} уже у вас в друзьях.`);
+    const request = incoming.find((item) => item.profile.id === player.id);
+    if (request) {
+      await acceptRequest(request.friendshipId, player.username);
+    } else {
+      const { error } = await db.from("friendships").insert({ sender_id: me.id, receiver_id: player.id });
+      // 23505: there already is a request between the two players.
+      if (error && error.code !== "23505") throw new Error(friendlyDbError(error));
+      toast(error ? "Заявка между вами уже есть." : `Заявка отправлена: ${player.username}.`);
+      await loadPeople();
     }
-    button.replaceWith(userAction(profile));
+    $("add-friend").reset();
   });
-  return button;
-}
-$("user-search").addEventListener("input", debounce(searchUsers, 350));
+  $("add-friend-button").disabled = false;
+});
+$("copy-code").addEventListener("click", () => copyText(me.friend_code, "Код дружбы скопирован."));
 
 // ----- Chat -----
 
@@ -1353,8 +1545,7 @@ async function loadUnread() {
 function closeChat() {
   openChat = null;
   chatMessages = [];
-  $("chat-window").hidden = true;
-  $("chat-empty").hidden = false;
+  if (me && currentTab === "friends") showFriendsView("social");
 }
 
 function startChat(friendId) {
@@ -1364,12 +1555,11 @@ function startChat(friendId) {
     openChat = friendId;
     chatMessages = [];
     $("chat-form").reset();
-    $("chat-messages").replaceChildren(el("div", { class: "empty" }, "Loading messages..."));
+    $("chat-messages").replaceChildren(el("div", { class: "empty" }, "Загружаю сообщения..."));
   }
   $("chat-name").textContent = friend.profile.username;
   setPicture($("chat-avatar"), headUrl(friend.profile.username), friend.profile.username);
-  $("chat-empty").hidden = true;
-  $("chat-window").hidden = false;
+  showFriendsView("social");
   loadChat(friendId);
   drawPeople();
   $("chat-input").focus();
@@ -1393,7 +1583,8 @@ async function loadChat(friendId) {
 }
 
 const clockTime = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
-const dayName = new Intl.DateTimeFormat("en", { day: "numeric", month: "long", year: "numeric" });
+const shortDay = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long" });
+const dayName = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", year: "numeric" });
 
 function drawChat() {
   let lastDay = "";
@@ -1407,7 +1598,7 @@ function drawChat() {
       el("div", { class: message.sender_id === me.id ? "message mine" : "message" }, message.content, el("time", { dateTime: message.created_at }, clockTime.format(date))),
     );
   }
-  if (!nodes.length) nodes.push(el("div", { class: "empty" }, "No messages yet. Say hello!"));
+  if (!nodes.length) nodes.push(el("div", { class: "empty" }, "Сообщений пока нет. Напишите первым!"));
   $("chat-messages").replaceChildren(...nodes);
   scrollDown($("chat-messages"));
 }
@@ -1450,38 +1641,20 @@ $("chat-form").addEventListener("submit", async (event) => {
 });
 setupComposer($("chat-input"), $("chat-form"));
 
-// The first click asks, the second one removes the friend.
-let removeTimer = null;
-function resetRemoveButton() {
-  clearTimeout(removeTimer);
-  removeTimer = null;
-  $("remove-friend").textContent = "Remove friend";
-}
-$("remove-friend").addEventListener("click", () => {
-  if (!removeTimer) {
-    $("remove-friend").textContent = "Click again to remove";
-    removeTimer = setTimeout(resetRemoveButton, 3000);
-    return;
-  }
-  resetRemoveButton();
-  const friend = friends.find((item) => item.profile.id === openChat);
-  if (friend) deleteFriendship(friend.friendshipId);
-});
+$("chat-back").addEventListener("click", closeChat);
 
 // ---------------------------------------------------------------------------
 // Settings tab
 // ---------------------------------------------------------------------------
 
 const SETTING_FIELDS = {
-  "set-groq-key": "groqApiKey",
-  "set-groq-model": "groqModel",
   "set-supabase-url": "supabaseUrl",
   "set-supabase-key": "supabaseAnonKey",
   "set-java": "javaPath",
 };
 
 function showRam() {
-  $("ram-value").textContent = `${$("ram").value} MB`;
+  $("ram-value").textContent = `${$("ram").value} МБ`;
 }
 $("ram").addEventListener("input", showRam);
 
@@ -1507,19 +1680,19 @@ $("settings-form").addEventListener("submit", (event) => {
     const changes = { ramMb: Number($("ram").value) };
     for (const [id, name] of Object.entries(SETTING_FIELDS)) changes[name] = $(id).value.trim();
     if (isSecretSupabaseKey(changes.supabaseAnonKey)) {
-      throw new Error("This is the secret Supabase key. Use the anon / publishable key instead.");
+      throw new Error("Это секретный ключ Supabase. Нужен anon или publishable.");
     }
     if (changes.supabaseUrl) {
       const url = URL.canParse(changes.supabaseUrl) ? new URL(changes.supabaseUrl) : null;
       if (url?.protocol !== "https:" || !url.hostname.endsWith(".supabase.co")) {
-        throw new Error("The Supabase URL must look like https://your-project.supabase.co");
+        throw new Error("Адрес должен быть вида https://your-project.supabase.co");
       }
       changes.supabaseUrl = url.origin;
     }
     const saved = await saveSettings(changes);
     for (const name of Object.values(SETTING_FIELDS)) settings[name] = saved[name];
     fillSettingsForm();
-    toast("Settings saved.");
+    toast("Настройки сохранены.");
   });
 });
 $("open-root").addEventListener("click", () => openFolder("root"));
@@ -1531,9 +1704,9 @@ $("open-root").addEventListener("click", () => openFolder("root"));
 async function start() {
   settings = await invoke("get_settings");
   await loadBuilds();
-  $("nickname").value = settings.username;
-  setPicture($("profile-avatar"), headUrl(settings.username), settings.username);
-  await showNickname(settings.username);
+  drawSky();
+  drawAccounts();
+  CharacterView.start();
   drawAiChat();
   openTab("play");
 
@@ -1544,7 +1717,7 @@ async function start() {
   ]);
   showLaunchStatus(await invoke("get_launch_status"));
 
-  loadVersions().catch(() => {}); // the "New build" window tries again if this fails
+  loadVersions().catch(() => {}); // the new build window tries again if this fails
 
   // Go online in the background if the player was logged in before.
   if (settings.supabaseUrl && settings.supabaseAnonKey) connectFriends().catch(() => {});

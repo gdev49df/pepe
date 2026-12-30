@@ -5,13 +5,14 @@
 //!   builds.rs    - separate game folders with their own version and mods
 //!   minecraft.rs - downloads and starts the game
 //!   modrinth.rs  - searches for and installs mods
-//!   groq.rs      - talks to the AI assistant
+//!   ai.rs        - talks to the AI assistant
 
+mod ai;
 mod builds;
-mod groq;
 mod minecraft;
 mod modrinth;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -27,8 +28,7 @@ const USER_AGENT: &str = concat!(
 );
 
 /// The only websites the window may open in the browser.
-const ALLOWED_LINKS: [&str; 4] = [
-    "https://console.groq.com/",
+const ALLOWED_LINKS: [&str; 3] = [
     "https://supabase.com/",
     "https://modrinth.com/",
     "https://www.minecraft.net/",
@@ -42,12 +42,13 @@ const ALLOWED_LINKS: [&str; 4] = [
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// The nickname of the active account.
     pub username: String,
+    /// All offline nicknames, shown in the Accounts tab.
+    pub accounts: Vec<String>,
     /// The build selected in the Play tab.
     pub build_id: String,
     pub ram_mb: u32,
-    pub groq_api_key: String,
-    pub groq_model: String,
     pub supabase_url: String,
     pub supabase_anon_key: String,
     pub java_path: String,
@@ -57,10 +58,9 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             username: "Player".into(),
+            accounts: vec!["Player".into()],
             build_id: String::new(),
             ram_mb: 4096,
-            groq_api_key: String::new(),
-            groq_model: groq::DEFAULT_MODEL.into(),
             supabase_url: String::new(),
             supabase_anon_key: String::new(),
             java_path: String::new(),
@@ -73,8 +73,6 @@ impl Settings {
     fn cleaned(mut self) -> Self {
         for text in [
             &mut self.username,
-            &mut self.groq_api_key,
-            &mut self.groq_model,
             &mut self.supabase_url,
             &mut self.supabase_anon_key,
             &mut self.java_path,
@@ -83,8 +81,19 @@ impl Settings {
         }
         self.supabase_url = self.supabase_url.trim_end_matches('/').to_string();
         self.java_path = self.java_path.trim_matches('"').to_string();
-        if self.groq_model.is_empty() {
-            self.groq_model = groq::DEFAULT_MODEL.into();
+        let mut seen = HashSet::new();
+        self.accounts.retain(|name| {
+            minecraft::check_username(name).is_ok() && seen.insert(name.to_lowercase())
+        });
+        if !self.accounts.contains(&self.username) {
+            if minecraft::check_username(&self.username).is_ok() && !seen.contains(&self.username.to_lowercase()) {
+                self.accounts.push(self.username.clone());
+            } else {
+                self.username = self.accounts.first().cloned().unwrap_or_else(|| "Player".into());
+            }
+        }
+        if self.accounts.is_empty() {
+            self.accounts.push(self.username.clone());
         }
         self.ram_mb = self.ram_mb.clamp(minecraft::MIN_RAM_MB, minecraft::MAX_RAM_MB);
         self
@@ -106,9 +115,9 @@ fn load_settings(file: &Path) -> Settings {
 }
 
 fn write_settings(file: &Path, settings: &Settings) -> Result<(), String> {
-    let fail = |e: std::io::Error| format!("Could not save the settings: {e}");
+    let fail = |e: std::io::Error| format!("Не удалось сохранить настройки: {e}");
     let text = serde_json::to_string_pretty(settings)
-        .map_err(|e| format!("Could not save the settings: {e}"))?;
+        .map_err(|e| format!("Не удалось сохранить настройки: {e}"))?;
     let temporary = file.with_extension("tmp");
     std::fs::write(&temporary, text).map_err(fail)?;
     std::fs::rename(&temporary, file).map_err(fail)
@@ -154,13 +163,13 @@ fn choose_game_root(app_folder: &Path) -> PathBuf {
 /// Turns a technical network error into a sentence a player understands.
 pub fn network_error(error: &reqwest::Error) -> String {
     if error.is_timeout() {
-        "The server took too long to answer. Please try again.".into()
+        "Сервер долго не отвечает. Попробуйте ещё раз.".into()
     } else if error.is_connect() {
-        "No connection. Check your internet, VPN or firewall and try again.".into()
+        "Нет соединения. Проверьте интернет, VPN или брандмауэр.".into()
     } else if let Some(status) = error.status() {
-        format!("The server answered with error {}.", status.as_u16())
+        format!("Сервер ответил ошибкой {}.", status.as_u16())
     } else {
-        "The download was interrupted. Please try again.".into()
+        "Загрузка прервалась. Попробуйте ещё раз.".into()
     }
 }
 
@@ -191,21 +200,21 @@ fn open_folder(state: State<'_, AppState>, kind: String, build_id: String) -> Re
         "root" => state.game_root.clone(),
         "game" => builds::folder(&state.game_root, &build_id)?,
         "mods" | "resourcepacks" => builds::folder(&state.game_root, &build_id)?.join(&kind),
-        _ => return Err("Unknown folder.".into()),
+        _ => return Err("Неизвестная папка.".into()),
     };
-    std::fs::create_dir_all(&folder).map_err(|e| format!("Could not create the folder: {e}"))?;
+    std::fs::create_dir_all(&folder).map_err(|e| format!("Не удалось создать папку: {e}"))?;
     tauri_plugin_opener::open_path(&folder, None::<&str>)
-        .map_err(|e| format!("Could not open the folder: {e}"))
+        .map_err(|e| format!("Не удалось открыть папку: {e}"))
 }
 
 /// Opens a trusted website in the normal browser.
 #[tauri::command]
 fn open_link(url: String) -> Result<(), String> {
     if !ALLOWED_LINKS.iter().any(|allowed| url.starts_with(allowed)) {
-        return Err("This link is not on the launcher's list of trusted websites.".into());
+        return Err("Этой ссылки нет в списке доверенных сайтов.".into());
     }
     tauri_plugin_opener::open_url(&url, None::<&str>)
-        .map_err(|e| format!("Could not open the browser: {e}"))
+        .map_err(|e| format!("Не удалось открыть браузер: {e}"))
 }
 
 // ---------------------------------------------------------------------------
@@ -258,7 +267,7 @@ pub fn run() {
             modrinth::install_mod,
             modrinth::remove_mod,
             modrinth::list_installed_mods,
-            groq::ask_ai,
+            ai::ask_ai,
         ])
         .run(tauri::generate_context!())
         .expect("Pepe Launcher could not start");
@@ -278,7 +287,6 @@ mod tests {
         let settings = Settings {
             username: " Steve ".into(),
             ram_mb: 99_999,
-            groq_model: String::new(),
             supabase_url: "https://abc.supabase.co/ ".into(),
             ..Settings::default()
         }
@@ -287,8 +295,12 @@ mod tests {
         write_settings(&file, &settings).unwrap(); // overwriting must work too
         let loaded = load_settings(&file);
         assert_eq!(loaded.username, "Steve");
+        assert_eq!(loaded.accounts, ["Player", "Steve"]);
+        let broken = Settings { username: "?".into(), accounts: vec!["a b".into()], ..Settings::default() };
+        assert_eq!(broken.cleaned().accounts, ["Player"]);
+        let double = Settings { username: "steve".into(), accounts: vec!["Steve".into(), "STEVE".into()], ..Settings::default() };
+        assert_eq!(double.cleaned().username, "Steve");
         assert_eq!(loaded.ram_mb, 8192);
-        assert_eq!(loaded.groq_model, groq::DEFAULT_MODEL);
         assert_eq!(loaded.supabase_url, "https://abc.supabase.co");
 
         std::fs::write(&file, "{ damaged").unwrap();

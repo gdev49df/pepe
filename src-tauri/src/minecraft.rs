@@ -103,16 +103,16 @@ pub fn check_version(version: &str) -> Result<(), String> {
     let good = version.len() <= 16
         && version.split('.').count() >= 2
         && version.split('.').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
-    if good { Ok(()) } else { Err("Unknown Minecraft version.".into()) }
+    if good { Ok(()) } else { Err("Неизвестная версия Minecraft.".into()) }
 }
 
-fn check_username(name: &str) -> Result<(), String> {
+pub fn check_username(name: &str) -> Result<(), String> {
     let good_length = (3..=16).contains(&name.len());
     let good_letters = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     if good_length && good_letters {
         Ok(())
     } else {
-        Err("The nickname must have 3-16 characters: English letters, numbers or _.".into())
+        Err("Ник: от 3 до 16 символов, только английские буквы, цифры и _.".into())
     }
 }
 
@@ -132,7 +132,7 @@ fn safe_join(folder: &Path, relative: &str) -> Result<PathBuf, String> {
         || relative.contains(['\\', ':'])
         || relative.split('/').any(|part| part.is_empty() || part == "." || part == "..");
     if bad {
-        return Err(format!("The server sent an unsafe file path: {relative}"));
+        return Err(format!("Сервер прислал небезопасный путь к файлу: {relative}"));
     }
     Ok(relative.split('/').fold(folder.to_path_buf(), |path, part| path.join(part)))
 }
@@ -142,7 +142,7 @@ fn text<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
 }
 
 fn needed<'a>(value: &'a Value, pointer: &str) -> Result<&'a str, String> {
-    text(value, pointer).ok_or_else(|| format!("The version file is incomplete ({pointer})."))
+    text(value, pointer).ok_or_else(|| format!("Файл версии неполный ({pointer})."))
 }
 
 fn list<'a>(value: &'a Value, pointer: &str) -> &'a [Value] {
@@ -151,11 +151,11 @@ fn list<'a>(value: &'a Value, pointer: &str) -> &'a [Value] {
 
 fn disk_error(error: std::io::Error) -> String {
     match error.kind() {
-        std::io::ErrorKind::StorageFull => "The disk is full. Free some space and try again.".into(),
+        std::io::ErrorKind::StorageFull => "На диске нет места. Освободите его и попробуйте снова.".into(),
         std::io::ErrorKind::PermissionDenied => {
-            "Windows did not allow writing a file. Close the game or check your antivirus.".into()
+            "Windows не дала записать файл. Закройте игру или проверьте антивирус.".into()
         }
-        _ => format!("Could not write to the disk: {error}"),
+        _ => format!("Не удалось записать на диск: {error}"),
     }
 }
 
@@ -229,7 +229,7 @@ async fn try_download(
         && !hash.digest().to_string().eq_ignore_ascii_case(expected)
     {
         let _ = tokio::fs::remove_file(&temporary).await;
-        return Err("the downloaded file is damaged".into());
+        return Err("файл скачался с ошибкой".into());
     }
     tokio::fs::rename(&temporary, &item.path).await.map_err(disk_error)
 }
@@ -257,7 +257,7 @@ async fn download_with_retry(
         }
         on_bytes(-(received.load(Ordering::Relaxed) as i64));
     }
-    Err(format!("Could not download {}: {problem}", item.name()))
+    Err(format!("Не удалось скачать {}: {problem}", item.name()))
 }
 
 /// Downloads a single file without progress (used for mods, too).
@@ -316,7 +316,7 @@ async fn download_all(
     while let Some(result) = jobs.next().await {
         result?;
     }
-    report("All files are ready", true);
+    report("Все файлы готовы", true);
     Ok(())
 }
 
@@ -362,9 +362,9 @@ async fn load_version(client: &Client, root: &Path, version: &str) -> Result<Val
     let entry = list(&all, "/versions")
         .iter()
         .find(|entry| text(entry, "/id") == Some(version))
-        .ok_or_else(|| format!("Mojang does not offer Minecraft {version} any more."))?;
+        .ok_or_else(|| format!("Mojang больше не раздаёт Minecraft {version}."))?;
     download_file(client, &Download::from_json(entry, path.clone())?).await?;
-    read_json(&path).await.ok_or_else(|| "The version file is damaged. Please try again.".into())
+    read_json(&path).await.ok_or_else(|| "Файл версии повреждён. Попробуйте ещё раз.".into())
 }
 
 /// The newest stable Fabric loader. Without internet the last one is used.
@@ -378,7 +378,7 @@ async fn load_fabric(client: &Client, root: &Path, version: &str) -> Result<Valu
             .find(|l| l.pointer("/loader/stable").and_then(Value::as_bool) == Some(true))
             .or(loaders.first())
             .and_then(|l| text(l, "/loader/version"))
-            .ok_or_else(|| format!("Fabric is not available for Minecraft {version} yet."))?;
+            .ok_or_else(|| format!("Для Minecraft {version} пока нет Fabric."))?;
         fetch_json(client, &format!("{FABRIC_URL}/{version}/{loader}/profile/json")).await
     };
     match online.await {
@@ -416,7 +416,7 @@ fn rules_allow(value: &Value) -> bool {
 fn maven_path(name: &str) -> Result<String, String> {
     let parts: Vec<&str> = name.split(':').collect();
     if parts.len() < 3 {
-        return Err(format!("Unknown library name: {name}"));
+        return Err(format!("Неизвестная библиотека: {name}"));
     }
     let suffix = parts.get(3).map(|c| format!("-{c}")).unwrap_or_default();
     let (artifact, version) = (parts[1], parts[2]);
@@ -506,7 +506,7 @@ fn unpack_natives(archives: &[PathBuf], folder: &Path) -> Result<(), String> {
     }
     for archive in archives {
         let damaged = |e: zip::result::ZipError| {
-            format!("The file {} is damaged ({e}).", archive.display())
+            format!("Файл {} повреждён ({e}).", archive.display())
         };
         let file = std::fs::File::open(archive).map_err(disk_error)?;
         let mut zip = zip::ZipArchive::new(file).map_err(damaged)?;
@@ -534,23 +534,23 @@ async fn collect_assets(
     version: &Value,
 ) -> Result<Vec<Download>, String> {
     let assets = root.join("assets");
-    let info = version.get("assetIndex").ok_or("The version file has no asset list.")?;
+    let info = version.get("assetIndex").ok_or("В файле версии нет списка ресурсов.")?;
     let index_path = safe_join(&assets.join("indexes"), &format!("{}.json", needed(info, "/id")?))?;
     let index_file = Download::from_json(info, index_path.clone())?;
     if !index_file.is_done() {
         download_file(client, &index_file).await?;
     }
-    let index = read_json(&index_path).await.ok_or("The asset list is damaged.")?;
+    let index = read_json(&index_path).await.ok_or("Список ресурсов повреждён.")?;
     let objects = index
         .get("objects")
         .and_then(Value::as_object)
-        .ok_or("The asset list is damaged.")?;
+        .ok_or("Список ресурсов повреждён.")?;
 
     let mut downloads = Vec::with_capacity(objects.len());
     for object in objects.values() {
         let hash = needed(object, "/hash")?;
         if hash.len() != 40 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
-            return Err("The asset list is damaged.".into());
+            return Err("Список ресурсов повреждён.".into());
         }
         let relative = format!("{}/{hash}", &hash[..2]);
         downloads.push(Download {
@@ -586,7 +586,7 @@ fn custom_java(path: &str) -> Result<PathBuf, String> {
         .into_iter()
         .find(|candidate| candidate.is_file())
         .ok_or_else(|| {
-            "The Java path in Settings is wrong. Clear the field to use the automatic Java.".into()
+            "Путь к Java в настройках неверный. Очистите поле, и Java подберётся сама.".into()
         })
 }
 
@@ -603,17 +603,17 @@ async fn prepare_java(client: &Client, root: &Path, version: &Value) -> Result<J
     let all = fetch_json(client, JAVA_LIST_URL).await?;
     let runtime = all
         .pointer(&format!("/windows-x64/{component}/0"))
-        .ok_or("Mojang does not offer a matching Java for this computer.")?;
+        .ok_or("У Mojang нет подходящей Java для этого компьютера.")?;
     let files = fetch_json(client, needed(runtime, "/manifest/url")?).await?;
     let files = files
         .get("files")
         .and_then(Value::as_object)
-        .ok_or("The Java file list is damaged.")?;
+        .ok_or("Список файлов Java повреждён.")?;
 
     let mut downloads = Vec::new();
     for (name, file) in files {
         if text(file, "/type") == Some("file") {
-            let raw = file.pointer("/downloads/raw").ok_or("The Java file list is damaged.")?;
+            let raw = file.pointer("/downloads/raw").ok_or("Список файлов Java повреждён.")?;
             downloads.push(Download::from_json(raw, safe_join(&folder, name)?)?);
         }
     }
@@ -776,7 +776,7 @@ pub async fn prepare(
     let game_jar = version_folder.join(format!("{}.jar", options.version));
     let game_info = version
         .pointer("/downloads/client")
-        .ok_or("The version file has no game download.")?;
+        .ok_or("В файле версии нет ссылки на игру.")?;
 
     let mut libraries = collect_libraries(root, &version, fabric.as_ref())?;
     let mut downloads = java.downloads;
@@ -802,7 +802,7 @@ pub async fn prepare(
     let natives_folder = version_folder.join("natives");
     tokio::task::spawn_blocking(move || unpack_natives(&natives, &natives_folder))
         .await
-        .map_err(|_| "Unpacking the game files failed.")??;
+        .map_err(|_| "Не удалось распаковать файлы игры.")??;
 
     libraries.classpath.push(game_jar);
     let folder = options.folder.clone();
@@ -840,22 +840,22 @@ fn newer_than(path: &Path, time: SystemTime) -> bool {
 fn explain_crash(log: &str) -> &'static str {
     let has = |part: &str| log.contains(part);
     if has("UnsupportedClassVersionError") || has("Unrecognized option") {
-        "The Java from Settings does not fit this Minecraft version. Clear the Java path."
+        "Java из настроек не подходит этой версии Minecraft. Очистите путь к Java."
     } else if has("Could not reserve enough space")
         || has("insufficient memory")
         || has("Could not create the Java Virtual Machine")
     {
-        "Java could not get enough memory. Lower the RAM slider and try again."
+        "Java не хватило свободной памяти. Уменьшите память в настройках и попробуйте снова."
     } else if has("OutOfMemoryError") {
-        "Minecraft ran out of memory. Raise the RAM slider a little."
+        "Minecraft не хватило памяти. Добавьте немного в настройках."
     } else if has("Incompatible mods found") || has("ModResolutionException") {
-        "Some mods do not work together or a required mod is missing."
+        "Моды не подходят друг другу, или не хватает нужного мода."
     } else if has("MixinApplyError") || has("Mixin apply") {
-        "A mod crashed the game. Remove the mod you added last."
+        "Игру уронил мод. Удалите тот, который добавили последним."
     } else if has("Pixel format not accelerated") || has("GLFW error 65542") {
-        "The graphics driver does not support OpenGL. Update your graphics driver."
+        "Драйвер видеокарты не поддерживает OpenGL. Обновите драйвер."
     } else {
-        "Minecraft closed with an error. Ask the AI Assistant to read the log."
+        "Minecraft закрылся с ошибкой. Попросите ИИ прочитать лог."
     }
 }
 
@@ -904,7 +904,7 @@ pub async fn get_versions(state: State<'_, AppState>) -> Result<Vec<VersionInfo>
         Ok(all) => {
             let versions = read_versions(&all, fabric.ok().as_ref());
             if versions.is_empty() {
-                return Err("Mojang sent an empty version list. Please try again.".into());
+                return Err("Mojang прислал пустой список версий. Попробуйте ещё раз.".into());
             }
             let saved = serde_json::to_vec(&versions).map_err(|e| e.to_string())?;
             write_file(&file, &saved).await?;
@@ -939,7 +939,7 @@ pub fn read_game_log(state: State<'_, AppState>, build_id: String) -> Result<Str
         .max_by_key(|path| std::fs::metadata(path).and_then(|m| m.modified()).ok())
         .map(|path| read_tail(path, 12_000))
         .filter(|log| !log.is_empty())
-        .ok_or_else(|| format!("There is no log for \"{}\" yet. Play it first.", build.name))
+        .ok_or_else(|| format!("У сборки «{}» ещё нет лога. Сначала запустите её.", build.name))
 }
 
 fn set_status(app: &AppHandle, build: &Build, state: &str, message: &str) {
@@ -966,7 +966,7 @@ pub async fn launch_game(
     {
         let mut launch = state.launch.lock().unwrap_or_else(|e| e.into_inner());
         if launch.state != "idle" {
-            return Err("Minecraft is already starting or running.".into());
+            return Err("Minecraft уже запускается или запущен.".into());
         }
         launch.state = "downloading".into();
         launch.build_id = build.id.clone();
@@ -989,7 +989,7 @@ async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<
         java_path: settings.java_path,
     };
     let name = &build.name;
-    set_status(app, build, "downloading", &format!("Checking {name}..."));
+    set_status(app, build, "downloading", &format!("Проверяю файлы: {name}"));
 
     let window = app.clone();
     let progress = move |step: Progress| {
@@ -997,7 +997,7 @@ async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<
     };
     let plan = prepare(&state.client, &state.game_root, &options, &progress).await?;
 
-    set_status(app, build, "launching", &format!("Launching {name}..."));
+    set_status(app, build, "launching", &format!("Запускаю: {name}"));
     let output_path = plan.folder.join(OUTPUT_LOG);
     let output = std::fs::File::create(&output_path).map_err(disk_error)?;
     let errors = output.try_clone().map_err(disk_error)?;
@@ -1014,7 +1014,7 @@ async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<
     command.creation_flags(0x0800_0000); // no black console window
     let mut child = command
         .spawn()
-        .map_err(|e| format!("Java could not be started: {e}"))?;
+        .map_err(|e| format!("Не удалось запустить Java: {e}"))?;
 
     // Wait for the end of the game in the background.
     let (app, build) = (app.clone(), build.clone());
@@ -1027,7 +1027,7 @@ async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<
         let result = match early_exit {
             Some(result) => result,
             None => {
-                set_status(&app, &build, "playing", &format!("Playing {}", build.name));
+                set_status(&app, &build, "playing", &format!("В игре: {}", build.name));
                 child.wait().await
             }
         };
@@ -1043,7 +1043,7 @@ async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<
         let message = if crashed {
             explain_crash(&format!("{output}\n{log_tail}")).to_string()
         } else {
-            "Minecraft was closed.".into()
+            "Minecraft закрыт.".into()
         };
         set_status(&app, &build, "idle", "");
         let _ = app.emit("game-exited", GameExited { crashed, message, log_tail });

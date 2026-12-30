@@ -44,7 +44,7 @@ fn kind_for(loader: &str) -> Result<Kind, String> {
             folder: "resourcepacks",
             extension: ".zip",
         }),
-        _ => Err("Unknown mod loader.".into()),
+        _ => Err("Неизвестный загрузчик модов.".into()),
     }
 }
 
@@ -66,6 +66,8 @@ struct ApiHit {
     author: String,
     description: String,
     downloads: u64,
+    #[serde(default)]
+    follows: u64,
     icon_url: Option<String>,
 }
 
@@ -117,6 +119,7 @@ pub struct ModCard {
     author: String,
     description: String,
     downloads: u64,
+    follows: u64,
     icon_url: Option<String>,
     page_url: String,
     installed: bool,
@@ -170,23 +173,23 @@ async fn get_json<T: DeserializeOwned>(
         .map_err(|e| network_error(&e))?;
     match response.status() {
         StatusCode::TOO_MANY_REQUESTS => {
-            return Err("Too many Modrinth requests. Wait a minute and try again.".into());
+            return Err("Слишком много запросов к Modrinth. Подождите минуту.".into());
         }
-        StatusCode::NOT_FOUND => return Err("Modrinth no longer has this project.".into()),
+        StatusCode::NOT_FOUND => return Err("Этого проекта больше нет на Modrinth.".into()),
         _ => {}
     }
     let response = response.error_for_status().map_err(|e| network_error(&e))?;
     response
         .json()
         .await
-        .map_err(|_| "Modrinth sent an answer the launcher cannot read.".into())
+        .map_err(|_| "Modrinth прислал непонятный ответ.".into())
 }
 
 fn check_id(id: &str) -> Result<(), String> {
     if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric()) {
         Ok(())
     } else {
-        Err("This is not a valid Modrinth project.".into())
+        Err("Это не проект Modrinth.".into())
     }
 }
 
@@ -196,7 +199,7 @@ fn check_file_name(name: &str, extension: &str) -> Result<(), String> {
         || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
         || name.chars().any(char::is_control)
         || !name.to_lowercase().ends_with(extension);
-    if bad { Err(format!("The file name \"{name}\" is not allowed.")) } else { Ok(()) }
+    if bad { Err(format!("Недопустимое имя файла: {name}")) } else { Ok(()) }
 }
 
 /// Reads the list and forgets files the player deleted by hand.
@@ -212,14 +215,14 @@ fn read_list(instance: &Path) -> InstalledList {
 fn write_list(instance: &Path, installed: &InstalledList) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(installed).map_err(|e| e.to_string())?;
     std::fs::write(instance.join(LIST_FILE), bytes)
-        .map_err(|e| format!("Could not save the list of mods: {e}"))
+        .map_err(|e| format!("Не удалось сохранить список модов: {e}"))
 }
 
 fn installed_path(instance: &Path, item: &InstalledMod) -> Result<PathBuf, String> {
     let extension = match item.folder.as_str() {
         "mods" => ".jar",
         "resourcepacks" => ".zip",
-        _ => return Err("The list of installed mods is damaged.".into()),
+        _ => return Err("Список установленных модов повреждён.".into()),
     };
     check_file_name(&item.file_name, extension)?;
     Ok(instance.join(&item.folder).join(&item.file_name))
@@ -228,7 +231,7 @@ fn installed_path(instance: &Path, item: &InstalledMod) -> Result<PathBuf, Strin
 fn delete_file(path: &Path) -> Result<(), String> {
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err("The file is in use. Close Minecraft and try again.".into())
+            Err("Файл занят. Закройте Minecraft и попробуйте снова.".into())
         }
         _ => Ok(()),
     }
@@ -272,6 +275,8 @@ async fn project_title(client: &Client, id: &str) -> String {
 pub async fn search_mods(
     state: State<'_, AppState>,
     query: String,
+    sort: String,
+    category: String,
     build_id: String,
     page: u32,
 ) -> Result<SearchPage, String> {
@@ -287,8 +292,19 @@ pub async fn search_mods(
         // Mods that only work on servers are useless in a launcher.
         facets.push(vec!["client_side:required".into(), "client_side:optional".into()]);
     }
+    if !category.is_empty() {
+        if !category.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+            return Err("Неизвестная категория.".into());
+        }
+        facets.push(vec![format!("categories:{category}")]);
+    }
     let query = query.trim().to_string();
-    let order = if query.is_empty() { "downloads" } else { "relevance" };
+    let order = match sort.as_str() {
+        "follows" | "newest" | "updated" => sort,
+        // "Popular" while browsing, the best match while searching.
+        _ if query.is_empty() => "downloads".into(),
+        _ => "relevance".into(),
+    };
     let offset = page.min(500) * PAGE_SIZE;
 
     let result: ApiSearch = get_json(
@@ -297,7 +313,7 @@ pub async fn search_mods(
         &[
             ("query", query),
             ("facets", json!(facets).to_string()),
-            ("index", order.into()),
+            ("index", order),
             ("offset", offset.to_string()),
             ("limit", PAGE_SIZE.to_string()),
         ],
@@ -320,6 +336,7 @@ pub async fn search_mods(
             author: hit.author,
             description: hit.description,
             downloads: hit.downloads,
+            follows: hit.follows,
             icon_url: hit.icon_url.filter(|url| url.starts_with("https://")),
         })
         .collect();
@@ -374,7 +391,7 @@ async fn install(
         let title = project_title(client, &id).await;
         let Some((found, file)) = best_version(versions, kind.extension) else {
             if is_main {
-                return Err(format!("{title} has no file for Minecraft {version}."));
+                return Err(format!("У {title} нет файла для Minecraft {version}."));
             }
             missing.push(title);
             continue;
@@ -402,12 +419,12 @@ async fn install(
     }
 
     let folder = instance.join(kind.folder);
-    std::fs::create_dir_all(&folder).map_err(|e| format!("Could not create the folder: {e}"))?;
+    std::fs::create_dir_all(&folder).map_err(|e| format!("Не удалось создать папку: {e}"))?;
     let mut names = Vec::new();
     // Required mods come last in the plan, so install in reverse order.
     for (id, title, found, file) in plan.into_iter().rev() {
         if !file.url.starts_with(FILE_SERVER) {
-            return Err(format!("{title} is not stored on Modrinth's own server."));
+            return Err(format!("{title} хранится не на сервере Modrinth."));
         }
         let path = folder.join(&file.filename);
         minecraft::download_file(
@@ -454,7 +471,7 @@ pub async fn remove_mod(
     let _one_at_a_time = state.mod_lock.lock().await;
     let instance = builds::folder(&state.game_root, &build_id)?;
     let mut installed = read_list(&instance);
-    let item = installed.get(&project_id).ok_or("This mod is not installed.")?;
+    let item = installed.get(&project_id).ok_or("Этот мод не установлен.")?;
     delete_file(&installed_path(&instance, item)?)?;
     installed.remove(&project_id);
     write_list(&instance, &installed)
