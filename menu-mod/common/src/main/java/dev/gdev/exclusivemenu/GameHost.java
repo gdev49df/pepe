@@ -33,10 +33,10 @@ import net.minecraft.world.entity.player.PlayerSkin;
 
 /** Connects the menu with the game: screens, sounds, textures, the skin and the saved scene. */
 final class GameHost implements Host {
-	private static final String MOD_VERSION = "1.0";
+	private static final String MOD_VERSION = "1.0.1";
 	private final Minecraft game = Minecraft.getInstance();
 	private final Map<String, Identifier> ids = new HashMap<>();
-	private final Set<String> loadedScenes = new HashSet<>();
+	private final Set<String> registered = new HashSet<>();
 	private final Path config = game.gameDirectory.toPath().resolve("config").resolve("exclusive-menu.properties");
 	private final Supplier<PlayerSkin> skin = game.getSkinManager().createLookup(game.getGameProfile(), false);
 	Screen screen;
@@ -65,8 +65,9 @@ final class GameHost implements Host {
 
 	AbstractTexture texture(String name) {
 		if (name.equals("@skin")) return game.getTextureManager().getTexture(skin.get().body().texturePath());
-		if (name.endsWith("_far") || name.endsWith("_hill")) loadedScenes.add(name);
-		return game.getTextureManager().getTexture(id(name));
+		Identifier id = id(name);
+		if (registered.add(name)) game.getTextureManager().register(id, MenuTexture.load(name));
+		return game.getTextureManager().getTexture(id);
 	}
 
 	private Identifier id(String name) {
@@ -75,13 +76,14 @@ final class GameHost implements Host {
 
 	@Override
 	public void prepare(String name) {
-		if (!loadedScenes.contains(name)) texture(name);
+		texture(name);
 	}
 
 	/** Big pictures of the other scenes are not kept in the video memory during the game. */
 	void freeTextures(Scene keep) {
-		loadedScenes.removeIf(name -> {
-			if (name.equals(keep.far()) || name.equals(keep.hill())) return false;
+		registered.removeIf(name -> {
+			boolean scenePicture = name.endsWith("_far") || name.endsWith("_hill");
+			if (!scenePicture || name.equals(keep.far()) || name.equals(keep.hill())) return false;
 			game.getTextureManager().release(id(name));
 			return true;
 		});
