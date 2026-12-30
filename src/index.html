@@ -51,11 +51,9 @@
 
     <header class="panel titlebar" data-tauri-drag-region>
       <div class="brand" role="img" aria-label="Exclusive Launcher">
-        <svg class="logo" viewBox="0 0 16 16"><path d="M7 3h2v1.02h-2zM7 4h2v1.02h-2zM2 5h1v1.02h-1zM6 5h4v1.02h-4zM13 5h1v1.02h-1zM2 6h2v1.02h-2zM6 6h4v1.02h-4zM12 6h2v1.02h-2zM2 7h3v1.02h-3zM6 7h4v1.02h-4zM11 7h3v1.02h-3zM2 8h12v1.02h-12zM2 9h12v1.02h-12zM2 10h12v1.02h-12zM2 12h12v1.02h-12zM2 13h12v1.02h-12z" /></svg>
-        <svg class="wordmark" viewBox="0 0 140 16"><path d="M2 2H13M2 8H11M2 14H13M19 2L30 14M30 2L19 14M47 2H40Q36 2 36 5V11Q36 14 40 14H47M53 2V14H64M70 2V11Q70 14 74 14H77Q81 14 81 11V2M98 2H91Q87 2 87 5Q87 8 92.5 8Q98 8 98 11Q98 14 94 14H87M104 2V14M110 2L115.5 14L121 2M127 2H138M127 8H136M127 14H138" /></svg>
-        <span class="brand-word">Launcher</span>
+        <svg class="logo" viewBox="0 0 32 30"><path class="f1" d="M1 8 10 15 5 24z" /><path class="f4" d="M10 15 16 24H5z" /><path class="f0" d="M16 1 10 15 16 24z" /><path class="f2" d="M16 1 22 15 16 24z" /><path class="f5" d="M22 15 27 24H16z" /><path class="f3" d="M31 8 22 15 27 24z" /><path class="f1" d="M5 25.800H16V29H6z" /><path class="f3" d="M16 25.800H27L26 29H16z" /></svg>
+        <span class="wordmark">Exclusive<span>Launcher</span></span>
       </div>
-      <span class="chip">v1.4.0</span>
       <button id="header-account" class="header-account" title="Аккаунты">
         <span id="profile-avatar" class="avatar small"></span>
         <span class="header-text"><strong id="profile-name">Player</strong><span class="status"><i id="profile-dot" class="dot"></i><span id="profile-status">Не в сети</span></span></span>
@@ -240,16 +238,18 @@
 
         <!-- ============ AI ============ -->
         <section id="tab-ai" class="tab ai" hidden>
-          <div class="page-head">
-            <h1>ИИ-помощник</h1>
-            <button id="ai-clear" class="btn">Очистить чат</button>
+          <aside class="ai-history" aria-label="История чатов">
+            <button id="ai-new" class="btn primary"><svg><use href="#i-plus" /></svg>Новый чат</button>
+            <div id="ai-chats" class="ai-chats"></div>
+          </aside>
+          <div class="ai-main">
+            <div id="ai-messages" class="messages" role="log"></div>
+            <form id="ai-form" class="composer">
+              <button id="ai-log" type="button" class="btn" title="Отправить ИИ последний лог Minecraft">Разобрать лог</button>
+              <textarea id="ai-input" rows="1" maxlength="8000" placeholder="Крафты, редстоун, моды, FPS" aria-label="Вопрос для ИИ"></textarea>
+              <button id="ai-send" class="btn primary icon" aria-label="Отправить"><svg><use href="#i-send" /></svg></button>
+            </form>
           </div>
-          <div id="ai-messages" class="messages" role="log"></div>
-          <form id="ai-form" class="composer">
-            <button id="ai-log" type="button" class="btn" title="Отправить ИИ последний лог Minecraft">Разобрать лог</button>
-            <textarea id="ai-input" rows="1" maxlength="8000" placeholder="Крафты, редстоун, моды, FPS" aria-label="Вопрос для ИИ"></textarea>
-            <button id="ai-send" class="btn primary icon" aria-label="Отправить"><svg><use href="#i-send" /></svg></button>
-          </form>
         </section>
 
         <!-- ============ SETTINGS ============ -->
@@ -291,6 +291,7 @@
             <div class="settings-actions"><button class="btn primary">Сохранить</button></div>
           </form>
           <footer>Разработано gDev</footer>
+          <p class="hint version">Exclusive Launcher 1.5.0</p>
         </section>
       </main>
 

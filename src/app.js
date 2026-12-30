@@ -1011,9 +1011,87 @@ $("open-mods-folder").addEventListener("click", () => openFolder(usesMods(curren
 // AI Assistant
 // ---------------------------------------------------------------------------
 
-let aiChat = store.read("ai-chat", []);
-let aiBusy = false;
-let aiSession = 0; // changes when the chat is cleared
+const AI_CHATS_MAX = 60; // older chats are dropped
+const AI_MEMORY = 40; // how many last messages the AI gets
+let aiChats = loadAiChats(); // {id, title, time, messages}, the newest first
+let aiCurrent = aiChats[0] ?? newAiChat();
+const aiWaiting = new Set(); // chats that wait for an answer
+
+function newAiChat() {
+  return { id: crypto.randomUUID(), title: "", time: Date.now(), messages: [] };
+}
+
+function loadAiChats() {
+  const saved = store.read("ai-chats", null);
+  if (Array.isArray(saved)) return saved;
+  // Before the history there was one chat only.
+  const messages = store.read("ai-chat", []);
+  return messages.length ? [{ ...newAiChat(), title: aiTitle(messages[0]), messages }] : [];
+}
+
+function aiTitle(message) {
+  const text = (message.shown ?? message.content).replace(/\s+/g, " ").trim();
+  return text.length > 60 ? `${text.slice(0, 57)}...` : text;
+}
+
+/** Saves the chats. When the storage is full, the oldest chats go first. */
+function saveAiChats() {
+  aiChats = aiChats.slice(0, AI_CHATS_MAX);
+  let kept = aiChats;
+  while (kept.length) {
+    try {
+      localStorage.setItem("ai-chats", JSON.stringify(kept));
+      localStorage.removeItem("ai-chat");
+      return;
+    } catch {
+      kept = kept.slice(0, -1);
+    }
+  }
+  store.write("ai-chats", []);
+}
+
+function openAiChat(chat) {
+  aiCurrent = chat;
+  drawAiChat();
+}
+
+function deleteAiChat(chat) {
+  askConfirm("Удалить чат?", `«${chat.title}» пропадёт из истории. Сборки и моды останутся.`, "Удалить", () => {
+    aiChats = aiChats.filter((item) => item !== chat);
+    aiWaiting.delete(chat);
+    saveAiChats();
+    openAiChat(aiCurrent === chat ? (aiChats[0] ?? newAiChat()) : aiCurrent);
+  });
+}
+
+function aiDay(time) {
+  const start = new Date().setHours(0, 0, 0, 0);
+  if (time >= start) return "Сегодня";
+  if (time >= start - 86400000) return "Вчера";
+  if (time >= start - 6 * 86400000) return "На этой неделе";
+  return new Date(time).toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
+}
+
+function drawAiHistory() {
+  const nodes = [];
+  let day = "";
+  for (const chat of aiChats) {
+    if (aiDay(chat.time) !== day) {
+      day = aiDay(chat.time);
+      nodes.push(el("p", { class: "ai-day" }, day));
+    }
+    nodes.push(
+      el(
+        "div",
+        { class: "ai-chat" },
+        el("button", { class: "ai-open", "aria-pressed": String(chat === aiCurrent), title: chat.title, onclick: () => openAiChat(chat) }, chat.title),
+        el("button", { class: "icon-button", "aria-label": `Удалить чат ${chat.title}`, title: "Удалить", onclick: () => deleteAiChat(chat) }, icon("trash")),
+      ),
+    );
+  }
+  if (!nodes.length) nodes.push(el("p", { class: "hint" }, "Здесь появятся ваши чаты."));
+  $("ai-chats").replaceChildren(...nodes);
+}
 
 const SUGGESTIONS = ["Собери сборку для выживания с друзьями", "Собери сборку с высоким FPS", "Добавь миникарту в мою сборку", "Как скрафтить варочную стойку?"];
 
@@ -1100,8 +1178,10 @@ function markdown(text) {
 }
 
 function drawAiChat() {
+  drawAiHistory();
   const box = $("ai-messages");
-  const nodes = aiChat.map((message) =>
+  const aiBusy = aiWaiting.has(aiCurrent);
+  const nodes = aiCurrent.messages.map((message) =>
     message.role === "assistant"
       ? el("div", { class: "message rich" }, ...markdown(message.content), message.action ? actionCard(message) : null)
       : el("div", { class: "message mine" }, message.shown ?? message.content),
@@ -1120,42 +1200,45 @@ function drawAiChat() {
   box.replaceChildren(...nodes);
   $("ai-send").disabled = aiBusy;
   $("ai-log").disabled = aiBusy;
-  $("ai-clear").disabled = !aiChat.length;
+  $("ai-new").disabled = !aiCurrent.messages.length;
   scrollDown(box);
 }
 
 /** `shown` is a shorter text for the chat window, used for long logs. */
 async function askAi(content, shown) {
-  if (aiBusy || !content.trim()) return false;
-  const session = aiSession;
+  const chat = aiCurrent;
+  if (aiWaiting.has(chat) || !content.trim()) return false;
   const question = { role: "user", content: content.trim(), shown };
-  aiChat.push(question);
-  aiBusy = true;
+  chat.messages.push(question);
+  if (!chat.title) chat.title = aiTitle(question);
+  chat.time = Date.now();
+  aiChats = [chat, ...aiChats.filter((item) => item !== chat)];
+  aiWaiting.add(chat);
   drawAiChat();
   try {
     await saving.catch(() => {});
-    const messages = aiChat.map((message) => ({ role: message.role, content: historyText(message) }));
+    const messages = chat.messages.slice(-AI_MEMORY).map((message) => ({ role: message.role, content: historyText(message) }));
     const installed = currentBuild() ? await invoke("list_installed_mods", { buildId: settings.buildId }) : [];
     const answer = await invoke("ask_ai", {
       messages,
       versions: versions.map((version) => version.id),
       installed: installed.map((mod) => mod.title),
     });
-    if (session === aiSession) aiChat.push(readAnswer(answer));
+    chat.messages.push(readAnswer(answer));
   } catch (error) {
-    if (session === aiSession) {
-      // Give the question back so that nothing has to be typed twice.
-      aiChat = aiChat.filter((message) => message !== question);
-      if (!shown && !$("ai-input").value) $("ai-input").value = question.content;
-      toast(errorText(error), true);
+    if (!aiChats.includes(chat)) return true; // deleted while the AI was thinking
+    // Give the question back so that nothing has to be typed twice.
+    chat.messages = chat.messages.filter((message) => message !== question);
+    if (!chat.messages.length) {
+      chat.title = "";
+      aiChats = aiChats.filter((item) => item !== chat);
     }
+    if (chat === aiCurrent && !shown && !$("ai-input").value) $("ai-input").value = question.content;
+    toast(errorText(error), true);
   } finally {
-    if (session === aiSession) {
-      aiBusy = false;
-      aiChat = aiChat.slice(-40);
-      store.write("ai-chat", aiChat);
-      drawAiChat();
-    }
+    aiWaiting.delete(chat);
+    saveAiChats();
+    drawAiChat();
   }
   return true;
 }
@@ -1227,14 +1310,14 @@ function editAction(message) {
 
 function dropMod(message, name) {
   message.action.mods = message.action.mods.filter((mod) => mod !== name);
-  store.write("ai-chat", aiChat);
+  saveAiChats();
   drawAiChat();
 }
 
 function declineAction(message) {
   message.action.editing = false;
   message.action.declined = true;
-  store.write("ai-chat", aiChat);
+  saveAiChats();
   drawAiChat();
 }
 
@@ -1264,7 +1347,7 @@ async function runAction(message) {
   action.editing = false;
   const show = (text) => {
     action.progress = text;
-    if (aiChat.includes(message)) drawAiChat();
+    if (aiCurrent.messages.includes(message)) drawAiChat();
   };
   const done = [];
   const failed = [];
@@ -1306,7 +1389,7 @@ async function runAction(message) {
   } finally {
     actionRunning = false;
     show("");
-    if (aiChat.includes(message)) store.write("ai-chat", aiChat);
+    saveAiChats();
     await guard(loadBuilds);
   }
 }
@@ -1323,22 +1406,19 @@ function askAboutLog(log) {
 
 $("ai-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (aiBusy) return;
+  if (aiWaiting.has(aiCurrent)) return;
   const text = $("ai-input").value;
   if (!text.trim()) return;
   $("ai-form").reset();
   askAi(text);
 });
 $("ai-log").addEventListener("click", () => guard(async () => askAboutLog(await invoke("read_game_log", { buildId: settings.buildId }))));
-$("ai-clear").addEventListener("click", () => {
-  aiSession++;
-  aiChat = [];
-  aiBusy = false;
-  store.write("ai-chat", aiChat);
-  drawAiChat();
+$("ai-new").addEventListener("click", () => {
+  openAiChat(newAiChat());
+  $("ai-input").focus();
 });
 // A task that was cut off by closing the launcher can be started again.
-for (const message of aiChat) if (message.action) message.action.progress = "";
+for (const message of aiChats.flatMap((chat) => chat.messages)) if (message.action) message.action.progress = "";
 setupComposer($("ai-input"), $("ai-form"));
 
 // ---------------------------------------------------------------------------

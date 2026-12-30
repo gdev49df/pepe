@@ -27,7 +27,7 @@ The installer appears in `src-tauri\target\release\bundle\nsis`.
 
 1. Create a project on supabase.com and turn off "Confirm email" (Authentication, Email provider).
 2. Run `supabase/setup.sql` in the SQL Editor.
-3. Put the Project URL and the publishable key into `src/config.js`, so that players do not need them.
+3. Put the Project URL and the publishable key into `src/config.js`, so that players do not need them (done for the project "launcher").
 
 ## AI worker
 

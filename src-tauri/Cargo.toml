@@ -1,6 +1,6 @@
 [package]
 name = "pepe-launcher"
-version = "1.4.0"
+version = "1.5.0"
 description = "Exclusive Launcher - a modern Minecraft launcher"
 authors = ["W-Dev"]
 edition = "2024"
