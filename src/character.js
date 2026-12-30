@@ -126,7 +126,7 @@ const CharacterView=(()=>{
     if(!home&&V.cam.spin)e.spin+=dt*45;
     // framing: home is a bust, the shop shows the whole figure when zoomed out
     const fov=26*rad,topY=24+e.top+1.2;let mid,span;
-    if(home||thumb){const low=thumb?21:17,high=thumb?topY:topY-.6;span=high-low;mid=(high+low)/2;}
+    if(home||thumb){const low=thumb?21:17,high=thumb?topY:topY-.6;span=(high-low)*(home?1.45:1);mid=(high+low)/2-(home?1.6:0);}
     else{const z=(e.zoom-.6)/.6,low=Math.max(-1.5,-1.5+Math.min(1.6,z)*17);span=topY-low+1;mid=(topY+low)/2;if(z>1)span/=1+(z-1)*.7;}
     const yaw=(home?e.yaw*.45-14:e.yaw+e.spin)*rad,pitch=(home?4+e.pitch*.25:e.pitch)*rad,rot=mul(RX(pitch),RY(yaw+Math.PI));
     const bb=hat?hat.bb:[-5,5,-5,5];let xl=-8.5,xr=8.5;for(const x of[bb[0],bb[1]])for(const z of[bb[2],bb[3]]){const q=rot[0]*x+rot[8]*z;xl=Math.min(xl,q);xr=Math.max(xr,q);}

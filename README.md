@@ -1,13 +1,13 @@
-# Pepe Launcher
+# Exclusive Launcher
 
 A Minecraft launcher for Windows 11, made with Rust, Tauri v2 and plain HTML/CSS/JS.
 
 - **Home:** 3D character, chosen build, automatic Java
-- **Builds:** separate games with their own version (1.16.5 to the newest), Vanilla or Fabric, mods and worlds
+- **Builds:** separate games with their own version (1.16.5 to the newest), Fabric, Forge, NeoForge or Vanilla, mods and worlds
 - **Mods:** search, categories and one-click install from Modrinth into the chosen build
 - **Cosmetics and accounts:** offline nicknames, own skins and 3D hats for the launcher's character
 - **Friends:** friend codes, requests, statuses and live chat through Supabase
-- **AI assistant:** Minecraft help; the Groq key stays in a Cloudflare Worker
+- **AI assistant:** Minecraft help, puts builds together; the Groq key stays in a Cloudflare Worker
 
 ## Requirements
 

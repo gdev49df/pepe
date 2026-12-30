@@ -1,4 +1,4 @@
-//! Downloads Minecraft, Java and Fabric from their official servers and
+//! Downloads Minecraft, Java and the mod loaders from their official servers and
 //! starts the game with an offline nickname.
 //!
 //! Folder layout (inside %APPDATA%\PepeLauncher):
@@ -22,6 +22,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::AsyncWriteExt;
 
 use crate::builds::{self, Build};
+use crate::loaders::{self, LOADERS};
 use crate::{AppState, network_error};
 
 /// The launcher offers every release from this one to the newest.
@@ -35,6 +36,9 @@ const ASSETS_URL: &str = "https://resources.download.minecraft.net";
 const LIBRARIES_URL: &str = "https://libraries.minecraft.net/";
 const FABRIC_URL: &str = "https://meta.fabricmc.net/v2/versions/loader";
 const FABRIC_GAMES_URL: &str = "https://meta.fabricmc.net/v2/versions/game";
+
+/// Windows separates the entries of a Java classpath with this sign.
+pub const PATH_SEPARATOR: &str = ";";
 
 const PARALLEL_DOWNLOADS: usize = 16;
 const DOWNLOAD_TRIES: u32 = 4;
@@ -89,10 +93,11 @@ pub struct GameExited {
 #[serde(rename_all = "camelCase")]
 pub struct VersionInfo {
     pub id: String,
-    pub supports_fabric: bool,
+    /// The mod loaders that exist for this version.
+    pub loaders: Vec<String>,
 }
 
-type ProgressFn<'a> = &'a (dyn Fn(Progress) + Send + Sync);
+pub type ProgressFn<'a> = &'a (dyn Fn(Progress) + Send + Sync);
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -127,7 +132,7 @@ pub fn offline_uuid(name: &str) -> String {
 }
 
 /// Joins a path from a downloaded list to a folder, refusing to leave it.
-fn safe_join(folder: &Path, relative: &str) -> Result<PathBuf, String> {
+pub fn safe_join(folder: &Path, relative: &str) -> Result<PathBuf, String> {
     let bad = relative.is_empty()
         || relative.contains(['\\', ':'])
         || relative.split('/').any(|part| part.is_empty() || part == "." || part == "..");
@@ -137,19 +142,19 @@ fn safe_join(folder: &Path, relative: &str) -> Result<PathBuf, String> {
     Ok(relative.split('/').fold(folder.to_path_buf(), |path, part| path.join(part)))
 }
 
-fn text<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
+pub fn text<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
     value.pointer(pointer).and_then(Value::as_str)
 }
 
-fn needed<'a>(value: &'a Value, pointer: &str) -> Result<&'a str, String> {
+pub fn needed<'a>(value: &'a Value, pointer: &str) -> Result<&'a str, String> {
     text(value, pointer).ok_or_else(|| format!("Файл версии неполный ({pointer})."))
 }
 
-fn list<'a>(value: &'a Value, pointer: &str) -> &'a [Value] {
+pub fn list<'a>(value: &'a Value, pointer: &str) -> &'a [Value] {
     value.pointer(pointer).and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
-fn disk_error(error: std::io::Error) -> String {
+pub fn disk_error(error: std::io::Error) -> String {
     match error.kind() {
         std::io::ErrorKind::StorageFull => "На диске нет места. Освободите его и попробуйте снова.".into(),
         std::io::ErrorKind::PermissionDenied => {
@@ -184,7 +189,7 @@ impl Download {
     }
 
     /// Reads {url, sha1, size} as used in all of Mojang's lists.
-    fn from_json(value: &Value, path: PathBuf) -> Result<Self, String> {
+    pub fn from_json(value: &Value, path: PathBuf) -> Result<Self, String> {
         Ok(Self {
             url: needed(value, "/url")?.to_string(),
             path,
@@ -320,7 +325,7 @@ async fn download_all(
     Ok(())
 }
 
-async fn fetch_json(client: &Client, url: &str) -> Result<Value, String> {
+pub async fn fetch_json(client: &Client, url: &str) -> Result<Value, String> {
     let mut problem = String::new();
     for attempt in 0..3u64 {
         tokio::time::sleep(Duration::from_millis(attempt * 700)).await;
@@ -340,7 +345,7 @@ async fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-async fn write_file(path: &Path, content: &[u8]) -> Result<(), String> {
+pub async fn write_file(path: &Path, content: &[u8]) -> Result<(), String> {
     if let Some(folder) = path.parent() {
         tokio::fs::create_dir_all(folder).await.map_err(disk_error)?;
     }
@@ -413,7 +418,9 @@ fn rules_allow(value: &Value) -> bool {
 }
 
 /// "group:name:1.0" -> "group/name/1.0/name-1.0.jar"
-fn maven_path(name: &str) -> Result<String, String> {
+/// "group:name:1.0:extra@zip" -> "group/name/1.0/name-1.0-extra.zip"
+pub fn maven_path(name: &str) -> Result<String, String> {
+    let (name, extension) = name.split_once('@').unwrap_or((name, "jar"));
     let parts: Vec<&str> = name.split(':').collect();
     if parts.len() < 3 {
         return Err(format!("Неизвестная библиотека: {name}"));
@@ -421,7 +428,7 @@ fn maven_path(name: &str) -> Result<String, String> {
     let suffix = parts.get(3).map(|c| format!("-{c}")).unwrap_or_default();
     let (artifact, version) = (parts[1], parts[2]);
     let group = parts[0].replace('.', "/");
-    Ok(format!("{group}/{artifact}/{version}/{artifact}-{version}{suffix}.jar"))
+    Ok(format!("{group}/{artifact}/{version}/{artifact}-{version}{suffix}.{extension}"))
 }
 
 /// Library name without its version, to find the same library in two versions.
@@ -437,22 +444,37 @@ struct Libraries {
     classpath: Vec<PathBuf>,
     /// Archives with .dll files that have to be unpacked before the start.
     natives: Vec<PathBuf>,
+    /// Files that Forge builds itself; they have no download address.
+    built: Vec<PathBuf>,
 }
 
 fn collect_libraries(
     root: &Path,
     version: &Value,
-    fabric: Option<&Value>,
+    loader: Option<&Value>,
 ) -> Result<Libraries, String> {
     let folder = root.join("libraries");
     let mut result = Libraries::default();
     let mut on_classpath = HashSet::new();
 
-    // Fabric comes first: if both need the same library, Fabric's version wins.
-    let mut fabric_keys = HashSet::new();
-    for library in fabric.map_or(&[][..], |f| list(f, "/libraries")) {
+    // The mod loader comes first: if both need the same library, its version wins.
+    let mut loader_keys = HashSet::new();
+    for library in loader.map_or(&[][..], |l| list(l, "/libraries")) {
         let name = needed(library, "/name")?;
-        fabric_keys.insert(library_key(name));
+        loader_keys.insert(library_key(name));
+        // Forge and NeoForge give the full address, Fabric only the server.
+        if let Some(artifact) = library.pointer("/downloads/artifact") {
+            let path = safe_join(&folder, needed(artifact, "/path")?)?;
+            if text(artifact, "/url").is_none_or(str::is_empty) {
+                result.built.push(path.clone());
+            } else {
+                result.downloads.push(Download::from_json(artifact, path.clone())?);
+            }
+            if on_classpath.insert(path.clone()) {
+                result.classpath.push(path);
+            }
+            continue;
+        }
         let relative = maven_path(name)?;
         let path = safe_join(&folder, &relative)?;
         let server = text(library, "/url").unwrap_or(LIBRARIES_URL).trim_end_matches('/');
@@ -473,7 +495,7 @@ fn collect_libraries(
         }
         let name = needed(library, "/name")?;
         if let Some(artifact) = library.pointer("/downloads/artifact")
-            && !fabric_keys.contains(&library_key(name))
+            && !loader_keys.contains(&library_key(name))
         {
             let path = safe_join(&folder, needed(artifact, "/path")?)?;
             result.downloads.push(Download::from_json(artifact, path.clone())?);
@@ -628,7 +650,8 @@ async fn prepare_java(client: &Client, root: &Path, version: &Value) -> Result<J
 pub struct LaunchOptions {
     pub username: String,
     pub version: String,
-    pub fabric: bool,
+    /// "vanilla", "fabric", "forge" or "neoforge"
+    pub loader: String,
     pub ram_mb: u32,
     pub java_path: String,
     /// The folder of the build: worlds, mods and options.
@@ -665,7 +688,7 @@ fn build_arguments(
     root: &Path,
     options: &LaunchOptions,
     version: &Value,
-    fabric: Option<&Value>,
+    loader: Option<&Value>,
     classpath: &[PathBuf],
     log_config: Option<&Path>,
 ) -> Result<Vec<String>, String> {
@@ -681,10 +704,8 @@ fn build_arguments(
         ("clientid", "0".into()),
         ("user_type", "legacy".into()),
         ("user_properties", "{}".into()),
-        (
-            "version_name",
-            fabric.and_then(|f| text(f, "/id")).unwrap_or(&options.version).to_string(),
-        ),
+        // Forge uses this name to recognize the file "<version>.jar".
+        ("version_name", options.version.clone()),
         ("version_type", text(version, "/type").unwrap_or("release").to_string()),
         ("game_directory", show(options.folder.clone())),
         ("assets_root", show(root.join("assets"))),
@@ -692,10 +713,10 @@ fn build_arguments(
         ("assets_index_name", needed(version, "/assetIndex/id")?.to_string()),
         ("natives_directory", show(version_folder.join("natives"))),
         ("library_directory", show(root.join("libraries"))),
-        ("launcher_name", "PepeLauncher".into()),
+        ("launcher_name", "ExclusiveLauncher".into()),
         ("launcher_version", env!("CARGO_PKG_VERSION").into()),
-        ("classpath_separator", ";".into()),
-        ("classpath", classpath.join(";")),
+        ("classpath_separator", PATH_SEPARATOR.into()),
+        ("classpath", classpath.join(PATH_SEPARATOR)),
     ];
 
     let ram = options.ram_mb.clamp(MIN_RAM_MB, MAX_RAM_MB);
@@ -724,19 +745,19 @@ fn build_arguments(
             arguments.push(argument.into());
         }
     }
-    if let Some(fabric) = fabric {
-        arguments.extend(read_arguments(fabric, "/arguments/jvm"));
+    if let Some(loader) = loader {
+        arguments.extend(read_arguments(loader, "/arguments/jvm"));
     }
 
-    arguments.push(needed(fabric.unwrap_or(version), "/mainClass")?.to_string());
+    arguments.push(needed(loader.unwrap_or(version), "/mainClass")?.to_string());
 
     if let Some(old_style) = text(version, "/minecraftArguments") {
         arguments.extend(old_style.split_whitespace().map(str::to_string));
     } else {
         arguments.extend(read_arguments(version, "/arguments/game"));
     }
-    if let Some(fabric) = fabric {
-        arguments.extend(read_arguments(fabric, "/arguments/game"));
+    if let Some(loader) = loader {
+        arguments.extend(read_arguments(loader, "/arguments/game"));
     }
 
     for argument in &mut arguments {
@@ -761,11 +782,17 @@ pub async fn prepare(
     check_version(&options.version)?;
 
     let version = load_version(client, root, &options.version).await?;
-    let fabric = if options.fabric {
-        Some(load_fabric(client, root, &options.version).await?)
-    } else {
-        None
+    let installer = match options.loader.as_str() {
+        "forge" | "neoforge" => {
+            Some(loaders::load(client, root, &options.loader, &options.version).await?)
+        }
+        _ => None,
     };
+    let fabric = match options.loader.as_str() {
+        "fabric" => Some(load_fabric(client, root, &options.version).await?),
+        _ => None,
+    };
+    let loader = installer.as_ref().map(|i| &i.version).or(fabric.as_ref());
     let java = if options.java_path.is_empty() {
         prepare_java(client, root, &version).await?
     } else {
@@ -778,10 +805,13 @@ pub async fn prepare(
         .pointer("/downloads/client")
         .ok_or("В файле версии нет ссылки на игру.")?;
 
-    let mut libraries = collect_libraries(root, &version, fabric.as_ref())?;
+    let mut libraries = collect_libraries(root, &version, loader)?;
     let mut downloads = java.downloads;
     downloads.push(Download::from_json(game_info, game_jar.clone())?);
     downloads.append(&mut libraries.downloads);
+    if let Some(installer) = &installer {
+        downloads.extend(installer.install_downloads(root)?);
+    }
     let log_config = match version.pointer("/logging/client/file") {
         Some(file) => {
             let folder = root.join("assets").join("log_configs");
@@ -798,6 +828,20 @@ pub async fn prepare(
         write_file(&marker, java_version.as_bytes()).await?;
     }
 
+    if let Some(installer) = &installer {
+        // "java.exe" waits for the end of a step, "javaw.exe" is for the game.
+        let console = java.program.with_file_name("java.exe");
+        let console = if console.is_file() { &console } else { &java.program };
+        installer.finish_install(root, &options.version, &game_jar, console, progress).await?;
+    }
+    if let Some(missing) = libraries.built.iter().find(|path| !path.is_file()) {
+        if let Some(installer) = &installer {
+            installer.forget();
+        }
+        let name = missing.file_name().unwrap_or_default().to_string_lossy();
+        return Err(format!("Не хватает файла {name}. Попробуйте запустить ещё раз."));
+    }
+
     let natives = libraries.natives;
     let natives_folder = version_folder.join("natives");
     tokio::task::spawn_blocking(move || unpack_natives(&natives, &natives_folder))
@@ -811,7 +855,7 @@ pub async fn prepare(
         root,
         options,
         &version,
-        fabric.as_ref(),
+        loader,
         &libraries.classpath,
         log_config.as_deref(),
     )?;
@@ -848,7 +892,10 @@ fn explain_crash(log: &str) -> &'static str {
         "Java не хватило свободной памяти. Уменьшите память в настройках и попробуйте снова."
     } else if has("OutOfMemoryError") {
         "Minecraft не хватило памяти. Добавьте немного в настройках."
-    } else if has("Incompatible mods found") || has("ModResolutionException") {
+    } else if has("Incompatible mods found")
+        || has("ModResolutionException")
+        || has("Missing or unsupported mandatory dependencies")
+        || has("ModLoadingException") {
         "Моды не подходят друг другу, или не хватает нужного мода."
     } else if has("MixinApplyError") || has("Mixin apply") {
         "Игру уронил мод. Удалите тот, который добавили последним."
@@ -864,7 +911,12 @@ fn explain_crash(log: &str) -> &'static str {
 // ---------------------------------------------------------------------------
 
 /// All releases from 1.16.5 to the newest one, the newest first.
-fn read_versions(all: &Value, fabric_games: Option<&Value>) -> Vec<VersionInfo> {
+fn read_versions(
+    all: &Value,
+    fabric_games: Option<&Value>,
+    forge: Option<&Value>,
+    neoforge: Option<&Value>,
+) -> Vec<VersionInfo> {
     let releases: Vec<&Value> = list(all, "/versions")
         .iter()
         .filter(|entry| text(entry, "/type") == Some("release"))
@@ -883,9 +935,18 @@ fn read_versions(all: &Value, fabric_games: Option<&Value>) -> Vec<VersionInfo> 
         .map(|entry| (time(entry), text(entry, "/id").unwrap_or("")))
         .filter(|(released, id)| *released >= oldest && check_version(id).is_ok())
         .map(|(released, id)| {
-            // Without the Fabric list, let the player try it.
-            let supports_fabric = fabric.as_ref().is_none_or(|games| games.contains(id));
-            (released, VersionInfo { id: id.to_string(), supports_fabric })
+            // If a list could not be loaded, let the player try it.
+            let exists = |loader: &str| match loader {
+                "fabric" => fabric.as_ref().is_none_or(|games| games.contains(id)),
+                "forge" => forge.is_none_or(|l| loaders::pick_version(loader, l, id).is_some()),
+                "neoforge" => {
+                    neoforge.is_none_or(|l| loaders::pick_version(loader, l, id).is_some())
+                }
+                _ => true,
+            };
+            let loaders =
+                LOADERS.iter().filter(|l| exists(l)).map(|l| l.to_string()).collect();
+            (released, VersionInfo { id: id.to_string(), loaders })
         })
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0));
@@ -896,13 +957,20 @@ fn read_versions(all: &Value, fabric_games: Option<&Value>) -> Vec<VersionInfo> 
 #[tauri::command]
 pub async fn get_versions(state: State<'_, AppState>) -> Result<Vec<VersionInfo>, String> {
     let file = state.game_root.join("versions").join("version-list.json");
-    let (all, fabric) = tokio::join!(
+    let (all, fabric, forge, neoforge) = tokio::join!(
         fetch_json(&state.client, VERSION_LIST_URL),
         fetch_json(&state.client, FABRIC_GAMES_URL),
+        loaders::fetch_list(&state.client, "forge"),
+        loaders::fetch_list(&state.client, "neoforge"),
     );
     match all {
         Ok(all) => {
-            let versions = read_versions(&all, fabric.ok().as_ref());
+            let versions = read_versions(
+                &all,
+                fabric.ok().as_ref(),
+                forge.ok().as_ref(),
+                neoforge.ok().as_ref(),
+            );
             if versions.is_empty() {
                 return Err("Mojang прислал пустой список версий. Попробуйте ещё раз.".into());
             }
@@ -982,7 +1050,7 @@ async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<
     let settings = state.settings();
     let options = LaunchOptions {
         username: settings.username,
-        fabric: build.loader == "fabric",
+        loader: build.loader.clone(),
         version: build.version.clone(),
         folder: builds::folder(&state.game_root, &build.id)?,
         ram_mb: settings.ram_mb,

@@ -1,7 +1,7 @@
 //! Mod Workshop: searches Modrinth and installs mods with one click.
 //!
-//! With Fabric selected it offers mods. Vanilla Minecraft cannot load mods,
-//! so with Vanilla selected it offers resource packs instead.
+//! Fabric, Forge and NeoForge builds get mods. Vanilla Minecraft cannot load mods,
+//! so Vanilla builds get resource packs instead.
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -32,9 +32,13 @@ struct Kind {
 
 fn kind_for(loader: &str) -> Result<Kind, String> {
     match loader {
-        "fabric" => Ok(Kind {
+        "fabric" | "forge" | "neoforge" => Ok(Kind {
             project_type: "mod",
-            loader: "fabric",
+            loader: match loader {
+                "forge" => "forge",
+                "neoforge" => "neoforge",
+                _ => "fabric",
+            },
             folder: "mods",
             extension: ".jar",
         }),

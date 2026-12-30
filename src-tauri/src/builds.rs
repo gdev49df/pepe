@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::AppState;
+use crate::loaders::LOADERS;
 use crate::minecraft;
 
 const INFO_FILE: &str = "pepe-build.json";
@@ -20,7 +21,7 @@ pub struct Build {
     pub id: String,
     pub name: String,
     pub version: String,
-    /// "vanilla" or "fabric"
+    /// "vanilla", "fabric", "forge" or "neoforge"
     pub loader: String,
     #[serde(default)]
     pub created: u64,
@@ -38,7 +39,7 @@ pub struct BuildInfo {
 impl Build {
     /// Where mods go; Vanilla cannot load mods, so it uses resource packs.
     pub fn content_folder(&self) -> &'static str {
-        if self.loader == "fabric" { "mods" } else { "resourcepacks" }
+        if self.loader == "vanilla" { "resourcepacks" } else { "mods" }
     }
 
     fn info(self, root: &Path) -> BuildInfo {
@@ -87,7 +88,7 @@ fn save(root: &Path, build: &Build) -> Result<(), String> {
 
 fn check_loader(loader: &str) -> Result<(), String> {
     match loader {
-        "vanilla" | "fabric" => Ok(()),
+        loader if LOADERS.contains(&loader) => Ok(()),
         _ => Err("Неизвестный загрузчик модов.".into()),
     }
 }
@@ -242,7 +243,7 @@ mod tests {
         assert_eq!(list(&root).len(), 5);
         assert!(create(&root, "  ", "1.21", "fabric").is_err());
         assert!(create(&root, "x", "../1.21", "fabric").is_err());
-        assert!(create(&root, "x", "1.21", "forge").is_err());
+        assert!(create(&root, "x", "1.21", "quilt").is_err());
         for bad in ["", "..", "a/b", "a\\b", "C:"] {
             assert!(load(&root, bad).is_err(), "{bad}");
         }

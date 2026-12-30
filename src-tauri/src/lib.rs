@@ -1,14 +1,16 @@
-//! Pepe Launcher - the "brain" of the app.
+//! Exclusive Launcher - the "brain" of the app.
 //!
 //! This file stores the settings and connects the buttons in the window
 //! (JavaScript) with the Rust code in the other files:
 //!   builds.rs    - separate game folders with their own version and mods
+//!   loaders.rs   - installs Forge and NeoForge
 //!   minecraft.rs - downloads and starts the game
 //!   modrinth.rs  - searches for and installs mods
 //!   ai.rs        - talks to the AI assistant
 
 mod ai;
 mod builds;
+mod loaders;
 mod minecraft;
 mod modrinth;
 
@@ -22,7 +24,7 @@ use tauri::{Manager, State};
 
 /// How the launcher introduces itself to Modrinth and the other services.
 const USER_AGENT: &str = concat!(
-    "PepeLauncher/",
+    "ExclusiveLauncher/",
     env!("CARGO_PKG_VERSION"),
     " (desktop Minecraft launcher)"
 );
@@ -226,6 +228,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            // The old folder name stays, so that nobody loses builds and worlds.
             let app_folder = app.path().data_dir()?.join("PepeLauncher");
             std::fs::create_dir_all(&app_folder)?;
             let game_root = choose_game_root(&app_folder);
@@ -270,7 +273,7 @@ pub fn run() {
             ai::ask_ai,
         ])
         .run(tauri::generate_context!())
-        .expect("Pepe Launcher could not start");
+        .expect("Exclusive Launcher could not start");
 }
 
 #[cfg(test)]

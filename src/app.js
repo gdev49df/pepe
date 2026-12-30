@@ -1,5 +1,5 @@
 "use strict";
-// Pepe Launcher - everything that happens in the window.
+// Exclusive Launcher - everything that happens in the window.
 // Order: helpers, navigation, accounts and cosmetics, builds, home, mods, AI, friends, settings, start.
 // hats.js and character.js are loaded before this file.
 
@@ -280,8 +280,14 @@ const saveSoon = debounce(() => guard(() => saveSettings({})), 400);
 
 let renaming = false;
 
+/** The chosen hat, or "" if it is no longer in the collection. */
+function wornHat() {
+  const hat = store.read("hat", "");
+  return HATS.some(([id]) => id === hat) ? hat : "";
+}
+
 function showCharacter() {
-  CharacterView.hat = store.read("hat", "");
+  CharacterView.hat = wornHat();
   CharacterView.skin = store.read(`skin-${settings.username}`, "");
 }
 
@@ -379,7 +385,7 @@ $("skin-reset").addEventListener("click", () => {
 });
 
 function drawHats() {
-  const worn = store.read("hat", "");
+  const worn = wornHat();
   const search = $("hat-search").value.trim().toLowerCase();
   const found = HATS.filter(([, name]) => name.toLowerCase().includes(search));
   $("hat-count").textContent = String(HATS.length);
@@ -433,8 +439,9 @@ let wantedLoader = "fabric"; // what the player clicked
 let newLoader = "fabric"; // what the chosen version allows
 
 const currentBuild = () => builds.find((build) => build.id === settings.buildId);
-const usesMods = (build) => build.loader === "fabric";
-const describeVersion = (build) => `${usesMods(build) ? "Fabric" : "Vanilla"} ${build.version}`;
+const LOADER_NAMES = { fabric: "Fabric", forge: "Forge", neoforge: "NeoForge", vanilla: "Vanilla" };
+const usesMods = (build) => build.loader !== "vanilla";
+const describeVersion = (build) => `${LOADER_NAMES[build.loader]} ${build.version}`;
 
 function describeContent(build) {
   const count = build.contentCount;
@@ -533,15 +540,18 @@ for (const select of document.querySelectorAll(".build-select")) {
 
 function showLoaderChoice() {
   const version = versions.find((item) => item.id === $("build-version").value);
-  const fabricPossible = version?.supportsFabric ?? true;
-  newLoader = fabricPossible ? wantedLoader : "vanilla";
+  const possible = (loader) => version?.loaders.includes(loader) ?? true;
+  newLoader = possible(wantedLoader) ? wantedLoader : "vanilla";
   for (const button of document.querySelectorAll(".loader-button")) {
     button.setAttribute("aria-pressed", String(button.dataset.loader === newLoader));
-    button.disabled = button.dataset.loader === "fabric" && !fabricPossible;
+    button.disabled = !possible(button.dataset.loader);
   }
-  if (!fabricPossible) $("loader-note").textContent = "Для этой версии Fabric ещё не вышел.";
-  else if (newLoader === "fabric") $("loader-note").textContent = "Fabric нужен для модов.";
-  else $("loader-note").textContent = "Vanilla не загружает моды, только ресурспаки.";
+  $("loader-note").textContent = {
+    fabric: "Лёгкий загрузчик, для него много модов на FPS.",
+    forge: "Для классических модов. Первый запуск дольше: Forge настраивает игру.",
+    neoforge: "Продолжение Forge для новых версий. Первый запуск дольше: он настраивает игру.",
+    vanilla: "Vanilla не загружает моды, только ресурспаки.",
+  }[newLoader];
 }
 
 async function loadVersions() {
@@ -655,6 +665,11 @@ function showLaunchStatus(status) {
 
 function showDownload(step) {
   if (launchState !== "downloading") return;
+  if (!step.totalBytes) {
+    $("launch-message").textContent = step.file; // Forge is being set up
+    showProgress(step.percent);
+    return;
+  }
   $("launch-message").textContent = `Скачиваю Minecraft ${playingVersion}`;
   showProgress(step.percent, step.file, `${formatSize(step.downloadedBytes)} из ${formatSize(step.totalBytes)}`);
 }
@@ -729,8 +744,8 @@ function refreshMods() {
   $("mods-title").textContent = mods ? "Моды" : "Ресурспаки";
   $("open-mods-folder").querySelector("span").textContent = mods ? "Папка модов" : "Папка ресурспаков";
   $("mods-note").textContent = mods
-    ? `Для Fabric ${build.version}. Нужные дополнительные моды ставятся сами.`
-    : `Для Minecraft ${build.version}. Это сборка Vanilla, а для модов нужна сборка на Fabric.`;
+    ? `Для ${describeVersion(build)}. Нужные дополнительные моды ставятся сами.`
+    : `Для Minecraft ${build.version}. Это сборка Vanilla, а для модов нужен Fabric, Forge или NeoForge.`;
   $("show-installed").setAttribute("aria-pressed", String(showInstalled));
   $("categories").replaceChildren(
     ...(mods ? MOD_CATEGORIES : PACK_CATEGORIES).map(([id, name]) =>
@@ -900,7 +915,7 @@ let aiChat = store.read("ai-chat", []);
 let aiBusy = false;
 let aiSession = 0; // changes when the chat is cleared
 
-const SUGGESTIONS = ["Как скрафтить варочную стойку?", "Какие моды поднимут FPS?", "Как сделать дверь на редстоуне?"];
+const SUGGESTIONS = ["Собери сборку для выживания с друзьями", "Собери сборку с высоким FPS", "Добавь миникарту в мою сборку", "Как скрафтить варочную стойку?"];
 
 /** Bold, italic and `code` inside one line. */
 function inlineMarkdown(text) {
@@ -988,7 +1003,7 @@ function drawAiChat() {
   const box = $("ai-messages");
   const nodes = aiChat.map((message) =>
     message.role === "assistant"
-      ? el("div", { class: "message rich" }, ...markdown(message.content))
+      ? el("div", { class: "message rich" }, ...markdown(message.content), message.action ? actionCard(message) : null)
       : el("div", { class: "message mine" }, message.shown ?? message.content),
   );
   if (aiBusy) nodes.push(el("div", { class: "message typing", role: "status", "aria-label": "ИИ печатает" }, el("i"), el("i"), el("i")));
@@ -997,7 +1012,7 @@ function drawAiChat() {
       el(
         "div",
         { class: "empty" },
-        el("p", {}, "Спросите что угодно про Minecraft."),
+        el("p", {}, "Спросите что угодно про Minecraft или попросите собрать сборку."),
         el("div", { class: "suggestions" }, ...SUGGESTIONS.map((text) => el("button", { class: "btn", onclick: () => askAi(text) }, text))),
       ),
     );
@@ -1019,9 +1034,14 @@ async function askAi(content, shown) {
   drawAiChat();
   try {
     await saving.catch(() => {});
-    const messages = aiChat.map(({ role, content: text }) => ({ role, content: text }));
-    const answer = await invoke("ask_ai", { messages });
-    if (session === aiSession) aiChat.push({ role: "assistant", content: answer });
+    const messages = aiChat.map((message) => ({ role: message.role, content: historyText(message) }));
+    const installed = currentBuild() ? await invoke("list_installed_mods", { buildId: settings.buildId }) : [];
+    const answer = await invoke("ask_ai", {
+      messages,
+      versions: versions.map((version) => version.id),
+      installed: installed.map((mod) => mod.title),
+    });
+    if (session === aiSession) aiChat.push(readAnswer(answer));
   } catch (error) {
     if (session === aiSession) {
       // Give the question back so that nothing has to be typed twice.
@@ -1038,6 +1058,120 @@ async function askAi(content, shown) {
     }
   }
   return true;
+}
+
+// ----- What the AI proposes to do -----
+
+const ACTION_TEXT = {
+  create_build: { button: "Собрать", busy: "Собираю" },
+  add_mods: { button: "Установить", busy: "Ставлю" },
+  remove_mods: { button: "Удалить", busy: "Удаляю" },
+};
+
+function readAnswer({ text, action }) {
+  if (!action || !ACTION_TEXT[action.kind]) return { role: "assistant", content: text };
+  if (action.kind !== "create_build") action.buildId = settings.buildId;
+  const what = { create_build: `Предлагаю сборку «${action.name}»`, add_mods: "Предлагаю добавить моды", remove_mods: "Предлагаю удалить моды" }[action.kind];
+  return { role: "assistant", content: text || `${what}.`, action };
+}
+
+/** What the AI should remember about a message, including its proposals. */
+function historyText({ content, action }) {
+  if (!action) return content;
+  const status = action.result ? `Result: ${action.result}` : "The player has not confirmed it yet.";
+  return `${content}\n\n[Proposal ${action.kind}: ${[action.name, action.version, action.loader].filter(Boolean).join(", ")} mods: ${action.mods.join(", ")}. ${status}]`;
+}
+
+function actionCard(message) {
+  const { action } = message;
+  const target = builds.find((build) => build.id === action.buildId);
+  const title = { create_build: action.name, add_mods: `Добавить в ${target?.name ?? "сборку"}`, remove_mods: `Удалить из ${target?.name ?? "сборки"}` }[action.kind];
+  const tag = action.kind === "create_build" ? describeVersion(action) : target && describeVersion(target);
+  const lost = action.kind !== "create_build" && !target;
+  let bottom;
+  if (action.result) bottom = el("p", { class: "action-result" }, action.result);
+  else if (action.progress) bottom = el("p", { class: "action-result", role: "status" }, action.progress);
+  else if (lost) bottom = el("p", { class: "hint" }, "Этой сборки больше нет.");
+  else bottom = el("button", { class: action.kind === "remove_mods" ? "btn danger" : "btn primary", onclick: () => runAction(message) }, ACTION_TEXT[action.kind].button);
+  return el(
+    "div",
+    { class: "action" },
+    el("div", { class: "action-head" }, el("strong", {}, title), tag ? el("span", { class: "tag" }, tag) : null),
+    action.mods.length ? el("div", { class: "action-mods" }, ...action.mods.map((name) => el("span", { class: "tag" }, name))) : null,
+    bottom,
+  );
+}
+
+const simple = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Finds the mod that the AI means. A different mod is never taken instead. */
+async function findMod(name, buildId) {
+  const { mods } = await invoke("search_mods", { query: name, sort: "popular", category: "", buildId, page: 0 });
+  const wanted = simple(name);
+  const slug = (mod) => simple(mod.pageUrl.split("/").pop());
+  return (
+    mods.find((mod) => simple(mod.title) === wanted || slug(mod) === wanted) ??
+    mods.find((mod) => wanted.length >= 4 && simple(mod.title).startsWith(wanted)) ??
+    mods.find((mod) => mod.title.split(/[\s()[\]:-]+/).some((word) => simple(word) === wanted))
+  );
+}
+
+let actionRunning = false;
+
+async function runAction(message) {
+  const { action } = message;
+  if (actionRunning) {
+    toast("Подождите, пока закончится прошлая задача.", true);
+    return;
+  }
+  actionRunning = true;
+  const show = (text) => {
+    action.progress = text;
+    if (aiChat.includes(message)) drawAiChat();
+  };
+  const done = [];
+  const failed = [];
+  show(`${ACTION_TEXT[action.kind].busy}...`);
+  try {
+    if (action.kind === "create_build" && !action.buildId) {
+      const build = await invoke("create_build", { name: action.name, version: action.version, loader: action.loader });
+      action.buildId = build.id;
+      selectBuild(build.id);
+      await loadBuilds();
+    }
+    const { buildId } = action;
+    const installed = action.kind === "remove_mods" ? await invoke("list_installed_mods", { buildId }) : [];
+    for (const [index, name] of action.mods.entries()) {
+      show(`${ACTION_TEXT[action.kind].busy}: ${index + 1} из ${action.mods.length}, ${name}`);
+      try {
+        if (action.kind === "remove_mods") {
+          const mod = installed.find((item) => simple(item.title) === simple(name));
+          if (!mod) throw new Error("not installed");
+          await invoke("remove_mod", { projectId: mod.projectId, buildId });
+        } else {
+          const mod = await findMod(name, buildId);
+          if (!mod) throw new Error("not found");
+          if (!mod.installed) await invoke("install_mod", { projectId: mod.projectId, buildId });
+        }
+        done.push(name);
+      } catch {
+        failed.push(name);
+      }
+    }
+    const count = `${done.length} ${plural(done.length, "мод", "мода", "модов")}`;
+    const parts = { create_build: action.mods.length ? `Сборка готова, ${count}.` : "Сборка готова.", add_mods: `Установлено: ${count}.`, remove_mods: `Удалено: ${count}.` };
+    if (action.mods.length && !done.length && action.kind !== "create_build") parts[action.kind] = "Ничего не изменилось.";
+    if (failed.length) parts.failed = `${action.kind === "remove_mods" ? "Не удалось удалить" : "Не нашлись для этой версии или не скачались"}: ${failed.join(", ")}.`;
+    action.result = [parts[action.kind], parts.failed].filter(Boolean).join(" ");
+    toast(parts[action.kind]);
+  } catch (error) {
+    toast(errorText(error), true);
+  } finally {
+    actionRunning = false;
+    show("");
+    if (aiChat.includes(message)) store.write("ai-chat", aiChat);
+    await guard(loadBuilds);
+  }
 }
 
 function askAboutLog(log) {
@@ -1066,6 +1200,8 @@ $("ai-clear").addEventListener("click", () => {
   store.write("ai-chat", aiChat);
   drawAiChat();
 });
+// A task that was cut off by closing the launcher can be started again.
+for (const message of aiChat) if (message.action) message.action.progress = "";
 setupComposer($("ai-input"), $("ai-form"));
 
 // ---------------------------------------------------------------------------
