@@ -1,0 +1,17 @@
+// What the three builds share: the same sources, the same version.
+version = '1.0.0'
+group = 'dev.gdev'
+def loader = project.name
+
+sourceSets.main.java.srcDir '../common/src/main/java'
+sourceSets.main.resources.srcDir '../common/src/main/resources'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.withType(AbstractArchiveTask).configureEach { archiveBaseName = "ExclusiveMenu-${loader}-1.21.11" }
+
+processResources {
+    inputs.property 'version', project.version
+    def values = [version: project.version]
+    filesMatching(['fabric.mod.json', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml']) { expand values }
+}

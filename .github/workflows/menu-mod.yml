@@ -1,0 +1,56 @@
+name: Menu mod
+on:
+  push:
+    paths: ['menu-mod/**', '.github/workflows/menu-mod.yml']
+permissions:
+  contents: write
+concurrency: menu-mod
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { loader: fabric, gradle: 9.9.4 }
+          - { loader: neoforge, gradle: 9.2.1 }
+          - { loader: forge, gradle: 9.5.0 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '${{ matrix.gradle }}' }
+      - name: Build
+        run: |
+          cd menu-mod/${{ matrix.loader }}
+          set -o pipefail
+          code=0; gradle build --no-daemon --stacktrace 2>&1 | tee build.log || code=$?
+          tail -c 60000 build.log > "$GITHUB_WORKSPACE/${{ matrix.loader }}.log"
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: menu-${{ matrix.loader }}
+          path: |
+            ${{ matrix.loader }}.log
+            menu-mod/${{ matrix.loader }}/build/libs/*.jar
+  publish:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/menu }
+      - name: Put the jars into the branch menu-mod-files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan files && git rm -rfq . && git clean -fdxq
+          find /tmp/menu -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' -exec cp {} . \;
+          find /tmp/menu -name '*.log' -exec cp {} . \;
+          echo "Built from $GITHUB_SHA" > README.md
+          git add -A && git commit -qm "Exclusive Menu, built from ${GITHUB_SHA::7}"
+          git push -f origin files:menu-mod-files

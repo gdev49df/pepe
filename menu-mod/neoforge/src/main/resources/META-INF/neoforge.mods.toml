@@ -1,0 +1,28 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "All rights reserved"
+
+[[mods]]
+modId = "exclusivemenu"
+version = "${version}"
+displayName = "Exclusive Menu"
+authors = "gDev"
+logoFile = "exclusivemenu.png"
+description = "Главное меню Exclusive: 3D-холм, ваш персонаж, смена времён года, космос, подводный мир и вулкан."
+
+[[mixins]]
+config = "exclusivemenu.mixins.json"
+
+[[dependencies.exclusivemenu]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.11,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.exclusivemenu]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.11]"
+ordering = "NONE"
+side = "CLIENT"
