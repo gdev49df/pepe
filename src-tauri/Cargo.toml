@@ -1,0 +1,52 @@
+[package]
+name = "pepe-launcher"
+version = "1.0.0"
+description = "Pepe Launcher - a modern Minecraft launcher"
+authors = ["W-Dev"]
+edition = "2024"
+
+[lib]
+# The "_lib" suffix keeps the library name different from the .exe name.
+# Windows needs that, so please do not rename it.
+name = "pepe_launcher_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# App window and "open folder / open link" support
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+
+# Reading and writing JSON
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Internet requests. "native-tls" uses the encryption built into Windows,
+# so no extra C++ libraries have to be compiled.
+reqwest = { version = "0.13", default-features = false, features = [
+  "native-tls",
+  "http2",
+  "system-proxy",
+  "gzip",
+  "json",
+  "query",
+  "stream",
+] }
+
+# Background work: parallel downloads and running the game process
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+futures-util = "0.3"
+
+# Checking downloaded files (SHA-1), offline UUIDs (MD5), unpacking natives (ZIP)
+sha1_smol = "1"
+md5 = "0.8"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

@@ -1,0 +1,500 @@
+//! Mod Workshop: searches Modrinth and installs mods with one click.
+//!
+//! With Fabric selected it offers mods. Vanilla Minecraft cannot load mods,
+//! so with Vanilla selected it offers resource packs instead.
+
+use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+
+use reqwest::{Client, StatusCode};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tauri::State;
+
+use crate::minecraft::{self, Download};
+use crate::{AppState, network_error};
+
+const API: &str = "https://api.modrinth.com/v2";
+const FILE_SERVER: &str = "https://cdn.modrinth.com/";
+const PAGE_SIZE: u32 = 20;
+/// Remembers which file belongs to which Modrinth project.
+const LIST_FILE: &str = "installed-content.json";
+
+/// What can be installed for a mod loader.
+struct Kind {
+    project_type: &'static str,
+    loader: &'static str,
+    folder: &'static str,
+    extension: &'static str,
+}
+
+fn kind_for(loader: &str) -> Result<Kind, String> {
+    match loader {
+        "fabric" => Ok(Kind {
+            project_type: "mod",
+            loader: "fabric",
+            folder: "mods",
+            extension: ".jar",
+        }),
+        "vanilla" => Ok(Kind {
+            project_type: "resourcepack",
+            loader: "minecraft",
+            folder: "resourcepacks",
+            extension: ".zip",
+        }),
+        _ => Err("Unknown mod loader.".into()),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Data from Modrinth
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct ApiSearch {
+    hits: Vec<ApiHit>,
+    total_hits: u32,
+}
+
+#[derive(Deserialize)]
+struct ApiHit {
+    project_id: String,
+    slug: Option<String>,
+    title: String,
+    author: String,
+    description: String,
+    downloads: u64,
+    icon_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ApiProject {
+    title: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ApiVersion {
+    project_id: String,
+    version_number: String,
+    version_type: String,
+    files: Vec<ApiFile>,
+    #[serde(default)]
+    dependencies: Vec<ApiDependency>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ApiFile {
+    url: String,
+    filename: String,
+    primary: bool,
+    size: u64,
+    hashes: ApiHashes,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ApiHashes {
+    sha1: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ApiDependency {
+    project_id: Option<String>,
+    version_id: Option<String>,
+    dependency_type: String,
+}
+
+// ---------------------------------------------------------------------------
+// Data for the window
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModCard {
+    project_id: String,
+    title: String,
+    author: String,
+    description: String,
+    downloads: u64,
+    icon_url: Option<String>,
+    page_url: String,
+    installed: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchPage {
+    mods: Vec<ModCard>,
+    total: u32,
+    page: u32,
+    has_more: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledMod {
+    project_id: String,
+    title: String,
+    version_number: String,
+    file_name: String,
+    /// "mods" or "resourcepacks"
+    folder: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallResult {
+    /// Names of everything that was installed, including required extra mods.
+    installed: Vec<String>,
+    /// Required mods that have no fitting file for this Minecraft version.
+    missing: Vec<String>,
+}
+
+type InstalledList = BTreeMap<String, InstalledMod>;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+async fn get_json<T: DeserializeOwned>(
+    client: &Client,
+    path: &str,
+    query: &[(&str, String)],
+) -> Result<T, String> {
+    let response = client
+        .get(format!("{API}{path}"))
+        .query(query)
+        .send()
+        .await
+        .map_err(|e| network_error(&e))?;
+    match response.status() {
+        StatusCode::TOO_MANY_REQUESTS => {
+            return Err("Too many Modrinth requests. Wait a minute and try again.".into());
+        }
+        StatusCode::NOT_FOUND => return Err("Modrinth no longer has this project.".into()),
+        _ => {}
+    }
+    let response = response.error_for_status().map_err(|e| network_error(&e))?;
+    response
+        .json()
+        .await
+        .map_err(|_| "Modrinth sent an answer the launcher cannot read.".into())
+}
+
+fn check_id(id: &str) -> Result<(), String> {
+    if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        Ok(())
+    } else {
+        Err("This is not a valid Modrinth project.".into())
+    }
+}
+
+/// Makes sure that a file name cannot point to another folder.
+fn check_file_name(name: &str, extension: &str) -> Result<(), String> {
+    let bad = name.starts_with('.')
+        || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        || name.chars().any(char::is_control)
+        || !name.to_lowercase().ends_with(extension);
+    if bad { Err(format!("The file name \"{name}\" is not allowed.")) } else { Ok(()) }
+}
+
+/// Reads the list and forgets files the player deleted by hand.
+fn read_list(instance: &Path) -> InstalledList {
+    let mut installed: InstalledList = std::fs::read(instance.join(LIST_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    installed.retain(|_, item| installed_path(instance, item).is_ok_and(|path| path.is_file()));
+    installed
+}
+
+fn write_list(instance: &Path, installed: &InstalledList) -> Result<(), String> {
+    let bytes = serde_json::to_vec_pretty(installed).map_err(|e| e.to_string())?;
+    std::fs::write(instance.join(LIST_FILE), bytes)
+        .map_err(|e| format!("Could not save the list of mods: {e}"))
+}
+
+fn installed_path(instance: &Path, item: &InstalledMod) -> Result<PathBuf, String> {
+    let extension = match item.folder.as_str() {
+        "mods" => ".jar",
+        "resourcepacks" => ".zip",
+        _ => return Err("The list of installed mods is damaged.".into()),
+    };
+    check_file_name(&item.file_name, extension)?;
+    Ok(instance.join(&item.folder).join(&item.file_name))
+}
+
+fn delete_file(path: &Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err("The file is in use. Close Minecraft and try again.".into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The newest finished release; a beta only if there is no release.
+fn best_version(versions: Vec<ApiVersion>, extension: &str) -> Option<(ApiVersion, ApiFile)> {
+    let usable = |version: &ApiVersion| {
+        let fits = |file: &&ApiFile| check_file_name(&file.filename, extension).is_ok();
+        version
+            .files
+            .iter()
+            .filter(fits)
+            .find(|file| file.primary)
+            .or_else(|| version.files.iter().find(fits))
+            .cloned()
+    };
+    let mut candidates: Vec<(ApiVersion, ApiFile)> = versions
+        .into_iter()
+        .filter_map(|version| usable(&version).map(|file| (version, file)))
+        .collect();
+    let index = candidates
+        .iter()
+        .position(|(version, _)| version.version_type == "release")
+        .unwrap_or(0);
+    (index < candidates.len()).then(|| candidates.swap_remove(index))
+}
+
+async fn project_title(client: &Client, id: &str) -> String {
+    get_json::<ApiProject>(client, &format!("/project/{id}"), &[])
+        .await
+        .map(|project| project.title)
+        .unwrap_or_else(|_| id.to_string())
+}
+
+// ---------------------------------------------------------------------------
+// Commands (called from JavaScript)
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn search_mods(
+    state: State<'_, AppState>,
+    query: String,
+    version: String,
+    loader: String,
+    page: u32,
+) -> Result<SearchPage, String> {
+    let instance = minecraft::instance_dir(&state.game_root, &version)?;
+    let kind = kind_for(&loader)?;
+    let mut facets = vec![
+        vec![format!("project_type:{}", kind.project_type)],
+        vec![format!("versions:{version}")],
+    ];
+    if kind.project_type == "mod" {
+        facets.push(vec![format!("categories:{}", kind.loader)]);
+        // Mods that only work on servers are useless in a launcher.
+        facets.push(vec!["client_side:required".into(), "client_side:optional".into()]);
+    }
+    let query = query.trim().to_string();
+    let order = if query.is_empty() { "downloads" } else { "relevance" };
+    let offset = page.min(500) * PAGE_SIZE;
+
+    let result: ApiSearch = get_json(
+        &state.client,
+        "/search",
+        &[
+            ("query", query),
+            ("facets", json!(facets).to_string()),
+            ("index", order.into()),
+            ("offset", offset.to_string()),
+            ("limit", PAGE_SIZE.to_string()),
+        ],
+    )
+    .await?;
+
+    let installed = read_list(&instance);
+    let mods = result
+        .hits
+        .into_iter()
+        .map(|hit| ModCard {
+            installed: installed.contains_key(&hit.project_id),
+            page_url: format!(
+                "https://modrinth.com/{}/{}",
+                kind.project_type,
+                hit.slug.as_ref().unwrap_or(&hit.project_id)
+            ),
+            project_id: hit.project_id,
+            title: hit.title,
+            author: hit.author,
+            description: hit.description,
+            downloads: hit.downloads,
+            icon_url: hit.icon_url.filter(|url| url.starts_with("https://")),
+        })
+        .collect();
+    Ok(SearchPage {
+        mods,
+        total: result.total_hits,
+        page,
+        has_more: offset + PAGE_SIZE < result.total_hits,
+    })
+}
+
+/// Installs a mod together with all mods it requires.
+#[tauri::command]
+pub async fn install_mod(
+    state: State<'_, AppState>,
+    project_id: String,
+    version: String,
+    loader: String,
+) -> Result<InstallResult, String> {
+    let _one_at_a_time = state.mod_lock.lock().await;
+    let instance = minecraft::instance_dir(&state.game_root, &version)?;
+    install(&state.client, &instance, &project_id, &version, &loader).await
+}
+
+async fn install(
+    client: &Client,
+    instance: &Path,
+    project_id: &str,
+    version: &str,
+    loader: &str,
+) -> Result<InstallResult, String> {
+    check_id(project_id)?;
+    let kind = kind_for(loader)?;
+    let mut installed = read_list(instance);
+
+    // First find everything that is needed, then download it.
+    let mut plan = Vec::new();
+    let mut missing = Vec::new();
+    let mut seen = HashSet::from([project_id.to_string()]);
+    let mut queue = VecDeque::from([project_id.to_string()]);
+    while let Some(id) = queue.pop_front() {
+        let is_main = id == project_id;
+        let versions: Vec<ApiVersion> = get_json(
+            client,
+            &format!("/project/{id}/version"),
+            &[
+                ("loaders", json!([kind.loader]).to_string()),
+                ("game_versions", json!([version]).to_string()),
+            ],
+        )
+        .await?;
+        let title = project_title(client, &id).await;
+        let Some((found, file)) = best_version(versions, kind.extension) else {
+            if is_main {
+                return Err(format!("{title} has no file for Minecraft {version}."));
+            }
+            missing.push(title);
+            continue;
+        };
+        for dependency in &found.dependencies {
+            if dependency.dependency_type != "required" {
+                continue;
+            }
+            let needed = match (&dependency.project_id, &dependency.version_id) {
+                (Some(id), _) => id.clone(),
+                (None, Some(version_id)) => {
+                    check_id(version_id)?;
+                    get_json::<ApiVersion>(client, &format!("/version/{version_id}"), &[])
+                        .await?
+                        .project_id
+                }
+                (None, None) => continue,
+            };
+            check_id(&needed)?;
+            if !installed.contains_key(&needed) && seen.insert(needed.clone()) {
+                queue.push_back(needed);
+            }
+        }
+        plan.push((id, title, found, file));
+    }
+
+    let folder = instance.join(kind.folder);
+    std::fs::create_dir_all(&folder).map_err(|e| format!("Could not create the folder: {e}"))?;
+    let mut names = Vec::new();
+    // Required mods come last in the plan, so install in reverse order.
+    for (id, title, found, file) in plan.into_iter().rev() {
+        if !file.url.starts_with(FILE_SERVER) {
+            return Err(format!("{title} is not stored on Modrinth's own server."));
+        }
+        let path = folder.join(&file.filename);
+        minecraft::download_file(
+            client,
+            &Download {
+                url: file.url,
+                path: path.clone(),
+                sha1: Some(file.hashes.sha1),
+                size: Some(file.size),
+            },
+        )
+        .await?;
+
+        // Remove the older file of the same mod after a successful download.
+        if let Some(old) = installed.get(&id) {
+            let old_path = installed_path(instance, old)?;
+            if old_path != path {
+                delete_file(&old_path)?;
+            }
+        }
+        installed.insert(
+            id.clone(),
+            InstalledMod {
+                project_id: id,
+                title: title.clone(),
+                version_number: found.version_number,
+                file_name: file.filename,
+                folder: kind.folder.into(),
+            },
+        );
+        write_list(instance, &installed)?;
+        names.push(title);
+    }
+    names.reverse();
+    Ok(InstallResult { installed: names, missing })
+}
+
+#[tauri::command]
+pub async fn remove_mod(
+    state: State<'_, AppState>,
+    project_id: String,
+    version: String,
+) -> Result<(), String> {
+    let _one_at_a_time = state.mod_lock.lock().await;
+    let instance = minecraft::instance_dir(&state.game_root, &version)?;
+    let mut installed = read_list(&instance);
+    let item = installed.get(&project_id).ok_or("This mod is not installed.")?;
+    delete_file(&installed_path(&instance, item)?)?;
+    installed.remove(&project_id);
+    write_list(&instance, &installed)
+}
+
+#[tauri::command]
+pub fn list_installed_mods(
+    state: State<'_, AppState>,
+    version: String,
+) -> Result<Vec<InstalledMod>, String> {
+    let instance = minecraft::instance_dir(&state.game_root, &version)?;
+    Ok(read_list(&instance).into_values().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_names_are_checked() {
+        assert!(check_file_name("sodium-fabric-0.6.13+mc1.21.4.jar", ".jar").is_ok());
+        for bad in ["../evil.jar", "a\\b.jar", "C:x.jar", "run.exe", ".jar"] {
+            assert!(check_file_name(bad, ".jar").is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_release_is_better_than_a_newer_beta() {
+        let version = |id: &str, kind: &str, file: &str| -> ApiVersion {
+            serde_json::from_value(json!({
+                "project_id": "p", "version_number": id, "version_type": kind,
+                "files": [{"url": "u", "filename": file, "primary": true, "size": 1,
+                           "hashes": {"sha1": "x"}}]
+            }))
+            .unwrap()
+        };
+        let all = vec![version("3", "beta", "a.jar"), version("2", "release", "b.jar")];
+        assert_eq!(best_version(all, ".jar").unwrap().0.version_number, "2");
+        let only_beta = vec![version("3", "beta", "a.jar")];
+        assert_eq!(best_version(only_beta, ".jar").unwrap().0.version_number, "3");
+        assert!(best_version(vec![version("1", "release", "a.zip")], ".jar").is_none());
+        assert!(best_version(vec![], ".jar").is_none());
+    }
+}

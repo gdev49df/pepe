@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pepe Launcher</title>
+    <link rel="stylesheet" href="styles.css" />
+    <!-- Supabase: accounts, friends and chat. The "integrity" value makes sure
+         that the downloaded file is exactly the one this launcher was tested with. -->
+    <script
+      id="supabase-script"
+      async
+      src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+      integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"
+      crossorigin="anonymous"
+    ></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <!-- Icons used on the page -->
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" /></symbol>
+      <symbol id="i-mods" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" /></symbol>
+      <symbol id="i-friends" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12h5" /></symbol>
+      <symbol id="i-ai" viewBox="0 0 24 24"><path d="M5 8h14v11H5zM12 8V4M9 12.5v2M15 12.5v2M2.5 12v4M21.5 12v4" /></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L20 20" /></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z" /></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 16V4h12" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12L20 4l-5 16-3.5-6.5zM11.5 13.5L20 4" /></symbol>
+      <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12" /></symbol>
+      <symbol id="i-max" viewBox="0 0 24 24"><path d="M7 7h10v10H7z" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></symbol>
+    </svg>
+
+    <header class="titlebar" data-tauri-drag-region>
+      <span class="brand" data-tauri-drag-region><span class="brand-mark" data-tauri-drag-region>P</span>Pepe Launcher</span>
+      <div class="window-buttons">
+        <button id="win-min" aria-label="Minimize"><svg><use href="#i-min" /></svg></button>
+        <button id="win-max" aria-label="Maximize"><svg><use href="#i-max" /></svg></button>
+        <button id="win-close" class="close" aria-label="Close"><svg><use href="#i-close" /></svg></button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <nav class="sidebar" aria-label="Main menu">
+        <button class="nav-item" data-tab="play"><svg><use href="#i-play" /></svg>Play</button>
+        <button class="nav-item" data-tab="mods"><svg><use href="#i-mods" /></svg>Mod Workshop</button>
+        <button class="nav-item" data-tab="friends"><svg><use href="#i-friends" /></svg>Friends &amp; Chat<span id="friends-badge" class="badge" hidden></span></button>
+        <button class="nav-item" data-tab="ai"><svg><use href="#i-ai" /></svg>AI Assistant</button>
+        <button class="nav-item" data-tab="settings"><svg><use href="#i-settings" /></svg>Settings</button>
+
+        <div class="profile-card">
+          <span id="profile-avatar" class="avatar"></span>
+          <div class="profile-text">
+            <strong id="profile-name">Player</strong>
+            <span class="status"><i id="profile-dot" class="dot"></i><span id="profile-status">Offline mode</span></span>
+          </div>
+        </div>
+      </nav>
+
+      <main>
+        <!-- ============ PLAY ============ -->
+        <section id="tab-play" class="tab">
+          <div class="hero">
+            <canvas id="hero-art" aria-hidden="true"></canvas>
+            <div class="hero-text">
+              <h1 id="hero-title">Minecraft</h1>
+              <p id="hero-loader"></p>
+            </div>
+            <button id="open-game-folder" class="btn quiet"><svg><use href="#i-folder" /></svg>Game folder</button>
+          </div>
+
+          <div class="play-options">
+            <div class="field">
+              <label for="nickname">Nickname</label>
+              <input id="nickname" type="text" maxlength="16" autocomplete="off" spellcheck="false" />
+              <p id="nickname-error" class="error" role="alert" hidden></p>
+              <button id="copy-uuid" class="uuid" title="Copy the offline UUID"><code id="uuid"></code><svg><use href="#i-copy" /></svg></button>
+            </div>
+            <div class="field">
+              <label for="version">Version</label>
+              <select id="version" class="version-select"></select>
+              <div class="segmented" role="group" aria-label="Mod loader">
+                <button class="loader-button" data-loader="vanilla">Vanilla</button>
+                <button class="loader-button" data-loader="fabric">Fabric</button>
+              </div>
+              <p id="fabric-note" class="hint" hidden>Fabric needs Minecraft 1.14 or newer.</p>
+            </div>
+            <div class="field">
+              <label for="ram">Memory (RAM)</label>
+              <output id="ram-value" class="ram-value" for="ram"></output>
+              <input id="ram" type="range" min="1024" max="8192" step="256" />
+              <div class="range-ends"><span>1024 MB</span><span>8192 MB</span></div>
+            </div>
+          </div>
+
+          <div class="launch-bar">
+            <button id="launch" class="launch-button">Play</button>
+            <div class="launch-info">
+              <div class="launch-line"><span id="launch-message">Ready to play</span><span id="launch-percent"></span></div>
+              <div id="progress" class="progress" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100"><div id="progress-fill"></div></div>
+              <div class="launch-line small"><span id="launch-file"></span><span id="launch-size"></span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ MOD WORKSHOP ============ -->
+        <section id="tab-mods" class="tab" hidden>
+          <div class="page-head">
+            <h1 id="mods-title">Mod Workshop</h1>
+            <button id="open-mods-folder" class="btn quiet"><svg><use href="#i-folder" /></svg><span>Open mods folder</span></button>
+          </div>
+          <div class="toolbar">
+            <div class="search"><svg><use href="#i-search" /></svg><input id="mod-search" type="search" placeholder="Search Modrinth" aria-label="Search Modrinth" autocomplete="off" /></div>
+            <select id="mod-loader" aria-label="Loader"><option value="fabric">Fabric</option><option value="vanilla">Vanilla</option></select>
+            <select id="mod-version" class="version-select" aria-label="Minecraft version"></select>
+            <button id="show-installed" class="btn" aria-pressed="false">Installed<span id="installed-count"></span></button>
+          </div>
+          <p id="mods-note" class="hint"></p>
+          <div id="mod-list" class="mod-list" aria-live="polite"></div>
+          <button id="load-more" class="btn load-more" hidden>Show more</button>
+        </section>
+
+        <!-- ============ FRIENDS & CHAT ============ -->
+        <section id="tab-friends" class="tab" hidden>
+          <div id="friends-setup" class="center-card" hidden>
+            <h1>Friends &amp; Chat</h1>
+            <p id="friends-setup-text"></p>
+            <button id="friends-setup-button" class="btn primary">Open Settings</button>
+          </div>
+
+          <form id="auth-form" class="center-card" hidden>
+            <h1 id="auth-title">Log in</h1>
+            <label for="auth-username">Username</label>
+            <input id="auth-username" type="text" maxlength="16" autocomplete="username" spellcheck="false" required />
+            <label for="auth-password">Password</label>
+            <input id="auth-password" type="password" minlength="8" maxlength="72" autocomplete="current-password" required />
+            <p id="auth-error" class="error" role="alert" hidden></p>
+            <button id="auth-submit" class="btn primary" type="submit">Log in</button>
+            <button id="auth-switch" class="link" type="button">No account yet? Register</button>
+            <p id="auth-hint" class="hint" hidden>Remember your password: there is no email, so it cannot be reset.</p>
+          </form>
+
+          <div id="social" class="social" hidden>
+            <aside class="people">
+              <div class="me-row"><span>Signed in as <strong id="me-name"></strong></span><button id="sign-out" class="link">Log out</button></div>
+              <div class="search"><svg><use href="#i-search" /></svg><input id="user-search" type="search" placeholder="Find a player" aria-label="Find a player by username" autocomplete="off" /></div>
+              <div id="user-results" hidden></div>
+              <div id="requests" hidden></div>
+              <h2>Friends</h2>
+              <div id="friend-list"></div>
+            </aside>
+            <div class="chat">
+              <div id="chat-empty" class="empty">Choose a friend to start chatting.</div>
+              <div id="chat-window" class="chat-window" hidden>
+                <div class="chat-head">
+                  <span id="chat-avatar" class="avatar"></span>
+                  <div><strong id="chat-name"></strong><span id="chat-status" class="status"></span></div>
+                  <button id="remove-friend" class="link danger">Remove friend</button>
+                </div>
+                <div id="chat-messages" class="messages" role="log"></div>
+                <form id="chat-form" class="composer">
+                  <textarea id="chat-input" rows="1" maxlength="2000" placeholder="Write a message" aria-label="Message"></textarea>
+                  <button class="btn primary icon" aria-label="Send"><svg><use href="#i-send" /></svg></button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ AI ASSISTANT ============ -->
+        <section id="tab-ai" class="tab ai" hidden>
+          <div class="page-head">
+            <h1>AI Assistant</h1>
+            <button id="ai-clear" class="btn quiet">Clear Chat</button>
+          </div>
+          <div id="ai-messages" class="messages" role="log"></div>
+          <form id="ai-form" class="composer">
+            <button id="ai-log" type="button" class="btn" title="Send the last Minecraft log to the AI">Analyze log</button>
+            <textarea id="ai-input" rows="1" maxlength="8000" placeholder="Ask about recipes, redstone, mods or FPS" aria-label="Question for the AI"></textarea>
+            <button id="ai-send" class="btn primary icon" aria-label="Send"><svg><use href="#i-send" /></svg></button>
+          </form>
+        </section>
+
+        <!-- ============ SETTINGS ============ -->
+        <section id="tab-settings" class="tab" hidden>
+          <h1>Settings</h1>
+          <form id="settings-form" class="settings">
+            <fieldset>
+              <legend>AI Assistant</legend>
+              <label for="set-groq-key">Groq API key</label>
+              <input id="set-groq-key" type="password" autocomplete="off" placeholder="gsk_..." />
+              <p class="hint">Free: sign in to Groq, choose "Create API Key" and paste the key here. <button type="button" class="link" data-link="https://console.groq.com/keys">Get a key</button></p>
+              <label for="set-groq-model">AI model</label>
+              <input id="set-groq-model" type="text" autocomplete="off" spellcheck="false" />
+              <p class="hint">Change this only if Groq retires the model. <button type="button" class="link" data-link="https://console.groq.com/docs/models">See the models</button></p>
+            </fieldset>
+            <fieldset>
+              <legend>Friends &amp; Chat</legend>
+              <label for="set-supabase-url">Supabase Project URL</label>
+              <input id="set-supabase-url" type="url" autocomplete="off" placeholder="https://your-project.supabase.co" />
+              <label for="set-supabase-key">Supabase anon / publishable key</label>
+              <input id="set-supabase-key" type="password" autocomplete="off" />
+              <p class="hint">Both are in your Supabase project settings. Never paste the "service_role" or "secret" key. <button type="button" class="link" data-link="https://supabase.com/dashboard">Open Supabase</button></p>
+            </fieldset>
+            <fieldset>
+              <legend>Game</legend>
+              <label for="set-java">Custom Java path (optional)</label>
+              <input id="set-java" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty: Java is downloaded automatically" />
+              <button type="button" id="open-root" class="btn"><svg><use href="#i-folder" /></svg>Open installation folder</button>
+            </fieldset>
+            <div class="settings-actions"><button class="btn primary">Save settings</button><span class="hint">Keys are stored only on this computer.</span></div>
+          </form>
+          <footer>Разработано gDev</footer>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="crash">
+      <h2>Minecraft stopped</h2>
+      <p id="crash-message"></p>
+      <pre id="crash-log" tabindex="0"></pre>
+      <div class="dialog-actions">
+        <button id="crash-close" class="btn">Close</button>
+        <button id="crash-ask" class="btn primary">Ask the AI Assistant</button>
+      </div>
+    </dialog>
+    <div id="toasts" role="status" aria-live="polite"></div>
+  </body>
+</html>
