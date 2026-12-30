@@ -4,7 +4,7 @@
 //! Folder layout (inside %APPDATA%\PepeLauncher):
 //!   versions, libraries, assets  - game files shared by all versions
 //!   runtime                      - Java, downloaded from Mojang
-//!   instances\1.21.4             - worlds, mods and options of one version
+//!   builds                       - worlds, mods and options of every build
 
 use std::collections::HashSet;
 use std::io::Read;
@@ -16,16 +16,16 @@ use std::time::{Duration, Instant, SystemTime};
 
 use futures_util::StreamExt;
 use reqwest::Client;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::AsyncWriteExt;
 
+use crate::builds::{self, Build};
 use crate::{AppState, network_error};
 
-/// The versions shown in the dropdown list.
-pub const SUPPORTED_VERSIONS: [&str; 6] =
-    ["1.21.4", "1.20.4", "1.20.1", "1.18.2", "1.16.5", "1.12.2"];
+/// The launcher offers every release from this one to the newest.
+const OLDEST_VERSION: &str = "1.16.5";
 pub const MIN_RAM_MB: u32 = 1024;
 pub const MAX_RAM_MB: u32 = 8192;
 
@@ -34,6 +34,7 @@ const JAVA_LIST_URL: &str = "https://launchermeta.mojang.com/v1/products/java-ru
 const ASSETS_URL: &str = "https://resources.download.minecraft.net";
 const LIBRARIES_URL: &str = "https://libraries.minecraft.net/";
 const FABRIC_URL: &str = "https://meta.fabricmc.net/v2/versions/loader";
+const FABRIC_GAMES_URL: &str = "https://meta.fabricmc.net/v2/versions/game";
 
 const PARALLEL_DOWNLOADS: usize = 16;
 const DOWNLOAD_TRIES: u32 = 4;
@@ -45,14 +46,23 @@ const DOWNLOAD_TRIES: u32 = 4;
 /// Sent as the event "launch-status" and returned by get_launch_status.
 /// state: "idle", "downloading", "launching" or "playing".
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LaunchStatus {
     pub state: String,
     pub message: String,
+    /// The build that is running and its Minecraft version.
+    pub build_id: String,
+    pub version: String,
 }
 
 impl Default for LaunchStatus {
     fn default() -> Self {
-        Self { state: "idle".into(), message: String::new() }
+        Self {
+            state: "idle".into(),
+            message: String::new(),
+            build_id: String::new(),
+            version: String::new(),
+        }
     }
 }
 
@@ -75,7 +85,7 @@ pub struct GameExited {
     pub log_tail: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VersionInfo {
     pub id: String,
@@ -88,27 +98,12 @@ type ProgressFn<'a> = &'a (dyn Fn(Progress) + Send + Sync);
 // Small helpers
 // ---------------------------------------------------------------------------
 
+/// Version names become folder names, so only "1.21.4" or "26.1" are allowed.
 pub fn check_version(version: &str) -> Result<(), String> {
-    if SUPPORTED_VERSIONS.contains(&version) {
-        Ok(())
-    } else {
-        Err(format!("Minecraft {version} is not supported by this launcher."))
-    }
-}
-
-/// Fabric exists for Minecraft 1.14 and newer.
-pub fn supports_fabric(version: &str) -> bool {
-    version
-        .split('.')
-        .nth(1)
-        .and_then(|minor| minor.parse::<u32>().ok())
-        .is_some_and(|minor| minor >= 14)
-}
-
-/// The folder with the worlds, mods and options of one Minecraft version.
-pub fn instance_dir(root: &Path, version: &str) -> Result<PathBuf, String> {
-    check_version(version)?;
-    Ok(root.join("instances").join(version))
+    let good = version.len() <= 16
+        && version.split('.').count() >= 2
+        && version.split('.').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+    if good { Ok(()) } else { Err("Unknown Minecraft version.".into()) }
 }
 
 fn check_username(name: &str) -> Result<(), String> {
@@ -383,7 +378,7 @@ async fn load_fabric(client: &Client, root: &Path, version: &str) -> Result<Valu
             .find(|l| l.pointer("/loader/stable").and_then(Value::as_bool) == Some(true))
             .or(loaders.first())
             .and_then(|l| text(l, "/loader/version"))
-            .ok_or_else(|| format!("Fabric is not available for Minecraft {version}."))?;
+            .ok_or_else(|| format!("Fabric is not available for Minecraft {version} yet."))?;
         fetch_json(client, &format!("{FABRIC_URL}/{version}/{loader}/profile/json")).await
     };
     match online.await {
@@ -407,7 +402,9 @@ fn rules_allow(value: &Value) -> bool {
         // Special features (demo mode, custom window size, ...) are not used.
         let matches = rule.get("features").is_none()
             && text(rule, "/os/name").is_none_or(|name| name == "windows")
-            && text(rule, "/os/arch").is_none_or(|arch| arch != "x86");
+            && text(rule, "/os/arch").is_none_or(|arch| arch != "x86")
+            // Rules with a highest Windows version are for old Windows 10.
+            && rule.pointer("/os/versionRange/max").is_none();
         if matches {
             allowed = text(rule, "/action") == Some("allow");
         }
@@ -503,6 +500,10 @@ fn collect_libraries(
 /// Unpacks the .dll files of old Minecraft versions.
 fn unpack_natives(archives: &[PathBuf], folder: &Path) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(disk_error)?;
+    // Minecraft 26 and newer keep these files in separate folders.
+    for part in ["java", "jna", "lwjgl", "netty"] {
+        std::fs::create_dir_all(folder.join(part)).map_err(disk_error)?;
+    }
     for archive in archives {
         let damaged = |e: zip::result::ZipError| {
             format!("The file {} is damaged ({e}).", archive.display())
@@ -630,6 +631,8 @@ pub struct LaunchOptions {
     pub fabric: bool,
     pub ram_mb: u32,
     pub java_path: String,
+    /// The folder of the build: worlds, mods and options.
+    pub folder: PathBuf,
 }
 
 #[derive(Debug)]
@@ -683,7 +686,7 @@ fn build_arguments(
             fabric.and_then(|f| text(f, "/id")).unwrap_or(&options.version).to_string(),
         ),
         ("version_type", text(version, "/type").unwrap_or("release").to_string()),
-        ("game_directory", show(instance_dir(root, &options.version)?)),
+        ("game_directory", show(options.folder.clone())),
         ("assets_root", show(root.join("assets"))),
         ("game_assets", show(root.join("assets"))),
         ("assets_index_name", needed(version, "/assetIndex/id")?.to_string()),
@@ -756,12 +759,6 @@ pub async fn prepare(
 ) -> Result<LaunchPlan, String> {
     check_username(&options.username)?;
     check_version(&options.version)?;
-    if options.fabric && !supports_fabric(&options.version) {
-        return Err(format!(
-            "Fabric does not exist for Minecraft {}. Switch to Vanilla.",
-            options.version
-        ));
-    }
 
     let version = load_version(client, root, &options.version).await?;
     let fabric = if options.fabric {
@@ -808,7 +805,7 @@ pub async fn prepare(
         .map_err(|_| "Unpacking the game files failed.")??;
 
     libraries.classpath.push(game_jar);
-    let folder = instance_dir(root, &options.version)?;
+    let folder = options.folder.clone();
     tokio::fs::create_dir_all(folder.join("mods")).await.map_err(disk_error)?;
     let arguments = build_arguments(
         root,
@@ -866,12 +863,58 @@ fn explain_crash(log: &str) -> &'static str {
 // Commands (called from JavaScript)
 // ---------------------------------------------------------------------------
 
-#[tauri::command]
-pub fn get_versions() -> Vec<VersionInfo> {
-    SUPPORTED_VERSIONS
+/// All releases from 1.16.5 to the newest one, the newest first.
+fn read_versions(all: &Value, fabric_games: Option<&Value>) -> Vec<VersionInfo> {
+    let releases: Vec<&Value> = list(all, "/versions")
         .iter()
-        .map(|id| VersionInfo { id: id.to_string(), supports_fabric: supports_fabric(id) })
-        .collect()
+        .filter(|entry| text(entry, "/type") == Some("release"))
+        .collect();
+    let time = |entry: &Value| text(entry, "/releaseTime").unwrap_or("").to_string();
+    let oldest = releases
+        .iter()
+        .find(|entry| text(entry, "/id") == Some(OLDEST_VERSION))
+        .map(|entry| time(entry))
+        .unwrap_or_default();
+    let fabric: Option<HashSet<&str>> = fabric_games
+        .map(|games| list(games, "").iter().filter_map(|game| text(game, "/version")).collect());
+
+    let mut found: Vec<(String, VersionInfo)> = releases
+        .into_iter()
+        .map(|entry| (time(entry), text(entry, "/id").unwrap_or("")))
+        .filter(|(released, id)| *released >= oldest && check_version(id).is_ok())
+        .map(|(released, id)| {
+            // Without the Fabric list, let the player try it.
+            let supports_fabric = fabric.as_ref().is_none_or(|games| games.contains(id));
+            (released, VersionInfo { id: id.to_string(), supports_fabric })
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.into_iter().map(|(_, info)| info).collect()
+}
+
+/// Gets the newest version list. Without internet the last saved list is used.
+#[tauri::command]
+pub async fn get_versions(state: State<'_, AppState>) -> Result<Vec<VersionInfo>, String> {
+    let file = state.game_root.join("versions").join("version-list.json");
+    let (all, fabric) = tokio::join!(
+        fetch_json(&state.client, VERSION_LIST_URL),
+        fetch_json(&state.client, FABRIC_GAMES_URL),
+    );
+    match all {
+        Ok(all) => {
+            let versions = read_versions(&all, fabric.ok().as_ref());
+            if versions.is_empty() {
+                return Err("Mojang sent an empty version list. Please try again.".into());
+            }
+            let saved = serde_json::to_vec(&versions).map_err(|e| e.to_string())?;
+            write_file(&file, &saved).await?;
+            Ok(versions)
+        }
+        Err(error) => read_json(&file)
+            .await
+            .and_then(|saved| serde_json::from_value(saved).ok())
+            .ok_or(error),
+    }
 }
 
 #[tauri::command]
@@ -887,53 +930,66 @@ pub fn get_launch_status(state: State<'_, AppState>) -> LaunchStatus {
 
 /// The end of the newest game log, for the AI Assistant.
 #[tauri::command]
-pub fn read_game_log(state: State<'_, AppState>, version: String) -> Result<String, String> {
-    let folder = instance_dir(&state.game_root, &version)?;
+pub fn read_game_log(state: State<'_, AppState>, build_id: String) -> Result<String, String> {
+    let build = builds::load(&state.game_root, &build_id)?;
+    let folder = builds::folder(&state.game_root, &build_id)?;
     let candidates = [folder.join("logs").join("latest.log"), folder.join(OUTPUT_LOG)];
     candidates
         .iter()
         .max_by_key(|path| std::fs::metadata(path).and_then(|m| m.modified()).ok())
         .map(|path| read_tail(path, 12_000))
         .filter(|log| !log.is_empty())
-        .ok_or_else(|| format!("There is no log for Minecraft {version} yet."))
+        .ok_or_else(|| format!("There is no log for \"{}\" yet. Play it first.", build.name))
 }
 
-fn set_status(app: &AppHandle, state: &str, message: &str) {
-    let status = LaunchStatus { state: state.into(), message: message.into() };
+fn set_status(app: &AppHandle, build: &Build, state: &str, message: &str) {
+    let status = LaunchStatus {
+        state: state.into(),
+        message: message.into(),
+        build_id: build.id.clone(),
+        version: build.version.clone(),
+    };
     let shared = app.state::<AppState>();
     *shared.launch.lock().unwrap_or_else(|e| e.into_inner()) = status.clone();
     let _ = app.emit("launch-status", status);
 }
 
-/// Starts the game with the values from the saved settings.
+/// Starts a build with the nickname and memory from the saved settings.
 /// Returns as soon as Minecraft is running.
 #[tauri::command]
-pub async fn launch_game(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn launch_game(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    build_id: String,
+) -> Result<(), String> {
+    let build = builds::load(&state.game_root, &build_id)?;
     {
         let mut launch = state.launch.lock().unwrap_or_else(|e| e.into_inner());
         if launch.state != "idle" {
             return Err("Minecraft is already starting or running.".into());
         }
         launch.state = "downloading".into();
+        launch.build_id = build.id.clone();
     }
-    let result = start_game(&app, &state).await;
+    let result = start_game(&app, &state, &build).await;
     if result.is_err() {
-        set_status(&app, "idle", "");
+        set_status(&app, &build, "idle", "");
     }
     result
 }
 
-async fn start_game(app: &AppHandle, state: &AppState) -> Result<(), String> {
+async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<(), String> {
     let settings = state.settings();
     let options = LaunchOptions {
         username: settings.username,
-        fabric: settings.loader == "fabric",
-        version: settings.version,
+        fabric: build.loader == "fabric",
+        version: build.version.clone(),
+        folder: builds::folder(&state.game_root, &build.id)?,
         ram_mb: settings.ram_mb,
         java_path: settings.java_path,
     };
-    let name = format!("Minecraft {}", options.version);
-    set_status(app, "downloading", &format!("Checking {name}..."));
+    let name = &build.name;
+    set_status(app, build, "downloading", &format!("Checking {name}..."));
 
     let window = app.clone();
     let progress = move |step: Progress| {
@@ -941,7 +997,7 @@ async fn start_game(app: &AppHandle, state: &AppState) -> Result<(), String> {
     };
     let plan = prepare(&state.client, &state.game_root, &options, &progress).await?;
 
-    set_status(app, "launching", &format!("Launching {name}..."));
+    set_status(app, build, "launching", &format!("Launching {name}..."));
     let output_path = plan.folder.join(OUTPUT_LOG);
     let output = std::fs::File::create(&output_path).map_err(disk_error)?;
     let errors = output.try_clone().map_err(disk_error)?;
@@ -961,7 +1017,7 @@ async fn start_game(app: &AppHandle, state: &AppState) -> Result<(), String> {
         .map_err(|e| format!("Java could not be started: {e}"))?;
 
     // Wait for the end of the game in the background.
-    let app = app.clone();
+    let (app, build) = (app.clone(), build.clone());
     tauri::async_runtime::spawn(async move {
         let mut early_exit = None;
         tokio::select! {
@@ -971,7 +1027,7 @@ async fn start_game(app: &AppHandle, state: &AppState) -> Result<(), String> {
         let result = match early_exit {
             Some(result) => result,
             None => {
-                set_status(&app, "playing", &format!("Playing {name}"));
+                set_status(&app, &build, "playing", &format!("Playing {}", build.name));
                 child.wait().await
             }
         };
@@ -989,7 +1045,7 @@ async fn start_game(app: &AppHandle, state: &AppState) -> Result<(), String> {
         } else {
             "Minecraft was closed.".into()
         };
-        set_status(&app, "idle", "");
+        set_status(&app, &build, "idle", "");
         let _ = app.emit("game-exited", GameExited { crashed, message, log_tail });
     });
     Ok(())
@@ -1016,7 +1072,12 @@ mod tests {
         for bad in ["../a", "a/../../b", "C:/a", "a\\b", "/a", ""] {
             assert!(safe_join(Path::new("x"), bad).is_err(), "{bad}");
         }
-        assert!(supports_fabric("1.16.5") && !supports_fabric("1.12.2"));
+        for good in ["1.16.5", "1.21", "26.4.1"] {
+            assert!(check_version(good).is_ok(), "{good}");
+        }
+        for bad in ["", "..", "1..2", "1.21/x", "1.21-pre1", "26"] {
+            assert!(check_version(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
@@ -1027,6 +1088,8 @@ mod tests {
         assert!(!rules(json!([{"action": "allow", "os": {"name": "osx"}}])));
         assert!(!rules(json!([{"action": "allow"}, {"action": "disallow", "os": {"name": "windows"}}])));
         assert!(!rules(json!([{"action": "allow", "os": {"arch": "x86"}}])));
+        assert!(!rules(json!([{"action": "allow", "os": {"name": "windows", "versionRange": {"max": "10.0.17134"}}}])));
+        assert!(rules(json!([{"action": "allow", "os": {"name": "windows", "versionRange": {"min": "10.0.17134"}}}])));
         assert!(!rules(json!([{"action": "allow", "features": {"is_demo_user": true}}])));
     }
 }

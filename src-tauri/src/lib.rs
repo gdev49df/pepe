@@ -2,10 +2,12 @@
 //!
 //! This file stores the settings and connects the buttons in the window
 //! (JavaScript) with the Rust code in the other files:
+//!   builds.rs    - separate game folders with their own version and mods
 //!   minecraft.rs - downloads and starts the game
 //!   modrinth.rs  - searches for and installs mods
 //!   groq.rs      - talks to the AI assistant
 
+mod builds;
 mod groq;
 mod minecraft;
 mod modrinth;
@@ -41,8 +43,8 @@ const ALLOWED_LINKS: [&str; 4] = [
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub username: String,
-    pub version: String,
-    pub loader: String,
+    /// The build selected in the Play tab.
+    pub build_id: String,
     pub ram_mb: u32,
     pub groq_api_key: String,
     pub groq_model: String,
@@ -55,8 +57,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             username: "Player".into(),
-            version: minecraft::SUPPORTED_VERSIONS[0].into(),
-            loader: "fabric".into(),
+            build_id: String::new(),
             ram_mb: 4096,
             groq_api_key: String::new(),
             groq_model: groq::DEFAULT_MODEL.into(),
@@ -84,12 +85,6 @@ impl Settings {
         self.java_path = self.java_path.trim_matches('"').to_string();
         if self.groq_model.is_empty() {
             self.groq_model = groq::DEFAULT_MODEL.into();
-        }
-        if minecraft::check_version(&self.version).is_err() {
-            self.version = minecraft::SUPPORTED_VERSIONS[0].into();
-        }
-        if self.loader != "vanilla" && self.loader != "fabric" {
-            self.loader = "vanilla".into();
         }
         self.ram_mb = self.ram_mb.clamp(minecraft::MIN_RAM_MB, minecraft::MAX_RAM_MB);
         self
@@ -191,13 +186,11 @@ fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<Setti
 /// Opens one of the launcher folders in Windows Explorer.
 /// kind: "root", "game", "mods" or "resourcepacks".
 #[tauri::command]
-fn open_folder(state: State<'_, AppState>, kind: String, version: String) -> Result<(), String> {
+fn open_folder(state: State<'_, AppState>, kind: String, build_id: String) -> Result<(), String> {
     let folder = match kind.as_str() {
         "root" => state.game_root.clone(),
-        "game" => minecraft::instance_dir(&state.game_root, &version)?,
-        "mods" | "resourcepacks" => {
-            minecraft::instance_dir(&state.game_root, &version)?.join(&kind)
-        }
+        "game" => builds::folder(&state.game_root, &build_id)?,
+        "mods" | "resourcepacks" => builds::folder(&state.game_root, &build_id)?.join(&kind),
         _ => return Err("Unknown folder.".into()),
     };
     std::fs::create_dir_all(&folder).map_err(|e| format!("Could not create the folder: {e}"))?;
@@ -228,6 +221,7 @@ pub fn run() {
             std::fs::create_dir_all(&app_folder)?;
             let game_root = choose_game_root(&app_folder);
             std::fs::create_dir_all(&game_root)?;
+            builds::move_old_instances(&game_root);
 
             let client = reqwest::Client::builder()
                 .user_agent(USER_AGENT)
@@ -251,6 +245,10 @@ pub fn run() {
             save_settings,
             open_folder,
             open_link,
+            builds::list_builds,
+            builds::create_build,
+            builds::rename_build,
+            builds::delete_build,
             minecraft::get_versions,
             minecraft::get_offline_uuid,
             minecraft::get_launch_status,
@@ -280,7 +278,6 @@ mod tests {
         let settings = Settings {
             username: " Steve ".into(),
             ram_mb: 99_999,
-            loader: "??".into(),
             groq_model: String::new(),
             supabase_url: "https://abc.supabase.co/ ".into(),
             ..Settings::default()
@@ -291,7 +288,6 @@ mod tests {
         let loaded = load_settings(&file);
         assert_eq!(loaded.username, "Steve");
         assert_eq!(loaded.ram_mb, 8192);
-        assert_eq!(loaded.loader, "vanilla");
         assert_eq!(loaded.groq_model, groq::DEFAULT_MODEL);
         assert_eq!(loaded.supabase_url, "https://abc.supabase.co");
 

@@ -21,6 +21,8 @@
     <svg class="sprite" aria-hidden="true">
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" /></symbol>
       <symbol id="i-mods" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" /></symbol>
+      <symbol id="i-builds" viewBox="0 0 24 24"><path d="M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
       <symbol id="i-friends" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12h5" /></symbol>
       <symbol id="i-ai" viewBox="0 0 24 24"><path d="M5 8h14v11H5zM12 8V4M9 12.5v2M15 12.5v2M2.5 12v4M21.5 12v4" /></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></symbol>
@@ -45,6 +47,7 @@
     <div class="layout">
       <nav class="sidebar" aria-label="Main menu">
         <button class="nav-item" data-tab="play"><svg><use href="#i-play" /></svg>Play</button>
+        <button class="nav-item" data-tab="builds"><svg><use href="#i-builds" /></svg>Builds</button>
         <button class="nav-item" data-tab="mods"><svg><use href="#i-mods" /></svg>Mod Workshop</button>
         <button class="nav-item" data-tab="friends"><svg><use href="#i-friends" /></svg>Friends &amp; Chat<span id="friends-badge" class="badge" hidden></span></button>
         <button class="nav-item" data-tab="ai"><svg><use href="#i-ai" /></svg>AI Assistant</button>
@@ -65,7 +68,7 @@
           <div class="hero">
             <canvas id="hero-art" aria-hidden="true"></canvas>
             <div class="hero-text">
-              <h1 id="hero-title">Minecraft</h1>
+              <h1 id="hero-title">Pepe Launcher</h1>
               <p id="hero-loader"></p>
             </div>
             <button id="open-game-folder" class="btn quiet"><svg><use href="#i-folder" /></svg>Game folder</button>
@@ -79,19 +82,12 @@
               <button id="copy-uuid" class="uuid" title="Copy the offline UUID"><code id="uuid"></code><svg><use href="#i-copy" /></svg></button>
             </div>
             <div class="field">
-              <label for="version">Version</label>
-              <select id="version" class="version-select"></select>
-              <div class="segmented" role="group" aria-label="Mod loader">
-                <button class="loader-button" data-loader="vanilla">Vanilla</button>
-                <button class="loader-button" data-loader="fabric">Fabric</button>
+              <label for="build">Build</label>
+              <div class="build-row">
+                <select id="build" class="build-select"></select>
+                <button class="btn new-build"><svg><use href="#i-plus" /></svg>New build</button>
               </div>
-              <p id="fabric-note" class="hint" hidden>Fabric needs Minecraft 1.14 or newer.</p>
-            </div>
-            <div class="field">
-              <label for="ram">Memory (RAM)</label>
-              <output id="ram-value" class="ram-value" for="ram"></output>
-              <input id="ram" type="range" min="1024" max="8192" step="256" />
-              <div class="range-ends"><span>1024 MB</span><span>8192 MB</span></div>
+              <div><button id="play-add-mods" class="link"></button></div>
             </div>
           </div>
 
@@ -105,21 +101,36 @@
           </div>
         </section>
 
+        <!-- ============ BUILDS ============ -->
+        <section id="tab-builds" class="tab" hidden>
+          <div class="page-head">
+            <h1>Builds</h1>
+            <button class="btn primary new-build"><svg><use href="#i-plus" /></svg>New build</button>
+          </div>
+          <div id="build-list" class="build-list"></div>
+        </section>
+
         <!-- ============ MOD WORKSHOP ============ -->
         <section id="tab-mods" class="tab" hidden>
           <div class="page-head">
             <h1 id="mods-title">Mod Workshop</h1>
             <button id="open-mods-folder" class="btn quiet"><svg><use href="#i-folder" /></svg><span>Open mods folder</span></button>
           </div>
+          <div id="mods-need-build" class="empty" hidden>
+            <p>Mods are installed into a build. Create your first build, then come back for mods.</p>
+            <button class="btn primary new-build"><svg><use href="#i-plus" /></svg>New build</button>
+          </div>
+          <div id="workshop">
           <div class="toolbar">
+            <label for="mod-build">Install into</label>
+            <select id="mod-build" class="build-select"></select>
             <div class="search"><svg><use href="#i-search" /></svg><input id="mod-search" type="search" placeholder="Search Modrinth" aria-label="Search Modrinth" autocomplete="off" /></div>
-            <select id="mod-loader" aria-label="Loader"><option value="fabric">Fabric</option><option value="vanilla">Vanilla</option></select>
-            <select id="mod-version" class="version-select" aria-label="Minecraft version"></select>
             <button id="show-installed" class="btn" aria-pressed="false">Installed<span id="installed-count"></span></button>
           </div>
           <p id="mods-note" class="hint"></p>
           <div id="mod-list" class="mod-list" aria-live="polite"></div>
           <button id="load-more" class="btn load-more" hidden>Show more</button>
+          </div>
         </section>
 
         <!-- ============ FRIENDS & CHAT ============ -->
@@ -188,6 +199,16 @@
           <h1>Settings</h1>
           <form id="settings-form" class="settings">
             <fieldset>
+              <legend>Game</legend>
+              <div class="ram-head"><label for="ram">Memory (RAM)</label><output id="ram-value" class="ram-value" for="ram"></output></div>
+              <input id="ram" type="range" min="1024" max="8192" step="256" />
+              <div class="range-ends"><span>1024 MB</span><span>8192 MB</span></div>
+              <p class="hint">4096 MB is enough for most builds. Choose more for many mods, but leave some for Windows.</p>
+              <label for="set-java">Custom Java path (optional)</label>
+              <input id="set-java" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty: Java is downloaded automatically" />
+              <button type="button" id="open-root" class="btn"><svg><use href="#i-folder" /></svg>Open installation folder</button>
+            </fieldset>
+            <fieldset>
               <legend>AI Assistant</legend>
               <label for="set-groq-key">Groq API key</label>
               <input id="set-groq-key" type="password" autocomplete="off" placeholder="gsk_..." />
@@ -204,18 +225,44 @@
               <input id="set-supabase-key" type="password" autocomplete="off" />
               <p class="hint">Both are in your Supabase project settings. Never paste the "service_role" or "secret" key. <button type="button" class="link" data-link="https://supabase.com/dashboard">Open Supabase</button></p>
             </fieldset>
-            <fieldset>
-              <legend>Game</legend>
-              <label for="set-java">Custom Java path (optional)</label>
-              <input id="set-java" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty: Java is downloaded automatically" />
-              <button type="button" id="open-root" class="btn"><svg><use href="#i-folder" /></svg>Open installation folder</button>
-            </fieldset>
             <div class="settings-actions"><button class="btn primary">Save settings</button><span class="hint">Keys are stored only on this computer.</span></div>
           </form>
           <footer>Разработано gDev</footer>
         </section>
       </main>
     </div>
+
+    <dialog id="build-dialog" class="small">
+      <form id="build-form">
+        <h2 id="build-dialog-title">New build</h2>
+        <label for="build-name">Name</label>
+        <input id="build-name" type="text" maxlength="32" autocomplete="off" required />
+        <div id="build-game" class="build-game">
+          <label for="build-version">Minecraft version</label>
+          <select id="build-version"></select>
+          <span class="label" id="loader-label">Mod loader</span>
+          <div class="segmented" role="group" aria-labelledby="loader-label">
+            <button type="button" class="loader-button" data-loader="fabric">Fabric</button>
+            <button type="button" class="loader-button" data-loader="vanilla">Vanilla</button>
+          </div>
+          <p id="loader-note" class="hint"></p>
+        </div>
+        <p id="build-error" class="error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" id="build-cancel" class="btn">Cancel</button>
+          <button id="build-save" class="btn primary">Create build</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="delete-dialog" class="small">
+      <h2 id="delete-title"></h2>
+      <p>Its worlds, mods and settings go to the Windows Recycle Bin.</p>
+      <div class="dialog-actions">
+        <button id="delete-cancel" class="btn">Cancel</button>
+        <button id="delete-confirm" class="btn danger">Delete build</button>
+      </div>
+    </dialog>
 
     <dialog id="crash">
       <h2>Minecraft stopped</h2>

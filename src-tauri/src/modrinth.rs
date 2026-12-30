@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::State;
 
+use crate::builds;
 use crate::minecraft::{self, Download};
 use crate::{AppState, network_error};
 
@@ -271,15 +272,15 @@ async fn project_title(client: &Client, id: &str) -> String {
 pub async fn search_mods(
     state: State<'_, AppState>,
     query: String,
-    version: String,
-    loader: String,
+    build_id: String,
     page: u32,
 ) -> Result<SearchPage, String> {
-    let instance = minecraft::instance_dir(&state.game_root, &version)?;
-    let kind = kind_for(&loader)?;
+    let build = builds::load(&state.game_root, &build_id)?;
+    let instance = builds::folder(&state.game_root, &build_id)?;
+    let kind = kind_for(&build.loader)?;
     let mut facets = vec![
         vec![format!("project_type:{}", kind.project_type)],
-        vec![format!("versions:{version}")],
+        vec![format!("versions:{}", build.version)],
     ];
     if kind.project_type == "mod" {
         facets.push(vec![format!("categories:{}", kind.loader)]);
@@ -335,12 +336,12 @@ pub async fn search_mods(
 pub async fn install_mod(
     state: State<'_, AppState>,
     project_id: String,
-    version: String,
-    loader: String,
+    build_id: String,
 ) -> Result<InstallResult, String> {
     let _one_at_a_time = state.mod_lock.lock().await;
-    let instance = minecraft::instance_dir(&state.game_root, &version)?;
-    install(&state.client, &instance, &project_id, &version, &loader).await
+    let build = builds::load(&state.game_root, &build_id)?;
+    let instance = builds::folder(&state.game_root, &build_id)?;
+    install(&state.client, &instance, &project_id, &build.version, &build.loader).await
 }
 
 async fn install(
@@ -448,10 +449,10 @@ async fn install(
 pub async fn remove_mod(
     state: State<'_, AppState>,
     project_id: String,
-    version: String,
+    build_id: String,
 ) -> Result<(), String> {
     let _one_at_a_time = state.mod_lock.lock().await;
-    let instance = minecraft::instance_dir(&state.game_root, &version)?;
+    let instance = builds::folder(&state.game_root, &build_id)?;
     let mut installed = read_list(&instance);
     let item = installed.get(&project_id).ok_or("This mod is not installed.")?;
     delete_file(&installed_path(&instance, item)?)?;
@@ -462,9 +463,9 @@ pub async fn remove_mod(
 #[tauri::command]
 pub fn list_installed_mods(
     state: State<'_, AppState>,
-    version: String,
+    build_id: String,
 ) -> Result<Vec<InstalledMod>, String> {
-    let instance = minecraft::instance_dir(&state.game_root, &version)?;
+    let instance = builds::folder(&state.game_root, &build_id)?;
     Ok(read_list(&instance).into_values().collect())
 }
 

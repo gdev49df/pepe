@@ -79,6 +79,8 @@ main { flex: 1; min-width: 0; position: relative; }
 .btn[aria-pressed="true"] { border-color: var(--accent); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 650; }
 .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn.danger { background: #8f2f35; border-color: #8f2f35; }
+.btn.danger:hover:not(:disabled) { background: #a8383f; }
 .btn.icon { width: 42px; padding: 0; }
 .link { padding: 0; color: var(--accent); font-weight: 550; }
 .link:hover { text-decoration: underline; }
@@ -101,7 +103,7 @@ label { font-weight: 600; }
 .hero h1 { font-size: 38px; font-weight: 750; letter-spacing: -0.01em; }
 .hero p { color: #c4d4cd; font-size: 15px; }
 .hero .btn { position: absolute; right: 28px; top: 28px; }
-.play-options { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 28px; padding: 4px 28px 0; }
+.play-options { display: grid; grid-template-columns: 1fr 1.4fr; gap: 28px; padding: 4px 28px 0; }
 .field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .uuid { display: flex; align-items: center; gap: 6px; padding: 2px 0; color: var(--muted); text-align: left; min-width: 0; }
 .uuid code { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -110,7 +112,8 @@ label { font-weight: 600; }
 .segmented { display: flex; padding: 3px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
 .segmented button { flex: 1; padding: 5px; border-radius: 6px; color: var(--muted); font-weight: 600; transition: background 0.15s, color 0.15s; }
 .segmented button[aria-pressed="true"] { background: var(--hover); color: var(--text); }
-.ram-value { font-size: 24px; font-weight: 650; line-height: 38px; font-variant-numeric: tabular-nums; }
+.ram-head { display: flex; align-items: baseline; justify-content: space-between; }
+.ram-value { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
 input[type="range"] { width: 100%; margin: 6px 0 0; cursor: pointer; }
 .range-ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
 .launch-bar { display: flex; align-items: center; gap: 24px; margin: 0 28px; padding: 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
@@ -126,10 +129,25 @@ input[type="range"] { width: 100%; margin: 6px 0 0; cursor: pointer; }
 .progress { height: 6px; margin: 6px 0; border-radius: 3px; background: var(--hover); overflow: hidden; }
 .progress div { width: 0; height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.15s linear; }
 
+/* ---------- Builds ---------- */
+.build-row { display: flex; gap: 10px; }
+.build-row select { flex: 1; min-width: 0; }
+.build-list { display: grid; gap: 8px; }
+.build { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
+.build-icon { width: 48px; height: 48px; border-radius: 8px; font-size: 20px; box-shadow: inset 0 -5px 0 #3b3029; background: #1b4c3b; color: var(--accent-hover); }
+.build-icon.vanilla { background: var(--hover); color: var(--text); }
+.build-body { flex: 1; min-width: 0; }
+.build-body strong { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.build-links { display: flex; gap: 14px; margin-top: 4px; font-size: 13px; }
+.build > .btn { min-width: 88px; }
+.build-game { display: grid; gap: 8px; margin-top: 8px; }
+.build-game .label { margin-top: 8px; font-weight: 600; }
+
 /* ---------- Mod Workshop ---------- */
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-.toolbar { display: flex; gap: 10px; }
-.toolbar select { width: 120px; }
+.toolbar { display: flex; align-items: center; gap: 10px; }
+.toolbar select { width: 200px; }
+.toolbar .search { margin-left: 6px; }
 .search { position: relative; flex: 1; }
 .search svg { position: absolute; left: 11px; top: 10px; color: var(--muted); }
 .search input:not([type="range"]) { padding-left: 38px; }
@@ -213,6 +231,9 @@ footer { margin-top: 36px; color: var(--muted); font-size: 13px; }
 
 /* ---------- Dialog and toasts ---------- */
 dialog { width: min(720px, 90vw); padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); }
+dialog.small { width: 420px; }
+dialog form { display: grid; gap: 8px; }
+dialog .dialog-actions { margin-top: 18px; }
 dialog::backdrop { background: rgb(5 7 10 / 0.7); }
 dialog h2 { margin-bottom: 6px; color: var(--text); font-size: 20px; }
 dialog pre { max-height: 300px; margin: 14px 0; padding: 12px; overflow: auto; border-radius: 8px; background: var(--bg); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

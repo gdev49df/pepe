@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::State;
 
+use crate::builds::{self, Build};
 use crate::{AppState, Settings, network_error};
 
 const GROQ_URL: &str = "https://api.groq.com/openai/v1/chat/completions";
@@ -50,7 +51,10 @@ struct GroqErrorDetails {
     message: String,
 }
 
-fn system_prompt(settings: &Settings) -> String {
+fn system_prompt(settings: &Settings, build: Option<&Build>) -> String {
+    let setup = build.map_or("no build selected yet".into(), |build| {
+        format!("Minecraft {}, mod loader: {}", build.version, build.loader)
+    });
     format!(
         "You are the AI assistant inside Pepe Launcher, a Minecraft: Java Edition launcher. \
 You are a friendly and knowledgeable Minecraft expert. You help with crafting recipes, \
@@ -65,9 +69,9 @@ Rules:\n\
 - Recipes, commands and mods differ between versions. Say which version you mean, \
 and say so honestly when you are not sure. Never invent mods, commands or recipes.\n\
 \n\
-The player's current setup: Minecraft {}, mod loader: {}, memory: {} MB. \
+The player's current setup: {setup}, memory: {} MB. \
 This launcher supports Fabric mods from Modrinth; Forge mods do not work in it.",
-        settings.version, settings.loader, settings.ram_mb
+        settings.ram_mb
     )
 }
 
@@ -83,8 +87,12 @@ fn shorten(text: &str) -> String {
     format!("{start}\n[... middle part removed ...]\n{end}")
 }
 
-fn build_request(settings: &Settings, messages: &[ChatMessage]) -> serde_json::Value {
-    let mut chat = vec![json!({ "role": "system", "content": system_prompt(settings) })];
+fn build_request(
+    settings: &Settings,
+    build: Option<&Build>,
+    messages: &[ChatMessage],
+) -> serde_json::Value {
+    let mut chat = vec![json!({ "role": "system", "content": system_prompt(settings, build) })];
     let useful: Vec<&ChatMessage> = messages
         .iter()
         .filter(|m| m.role == "user" || m.role == "assistant")
@@ -136,11 +144,12 @@ pub async fn ask_ai(
         return Err("Write a message first.".into());
     }
 
+    let build = builds::load(&state.game_root, &settings.build_id).ok();
     let response = state
         .client
         .post(GROQ_URL)
         .bearer_auth(&settings.groq_api_key)
-        .json(&build_request(&settings, &messages))
+        .json(&build_request(&settings, build.as_ref(), &messages))
         .send()
         .await
         .map_err(|e| network_error(&e))?;
@@ -179,7 +188,7 @@ mod tests {
         }
         messages.push(ChatMessage { role: "user".into(), content: "ж".repeat(50_000) });
 
-        let body = build_request(&Settings::default(), &messages);
+        let body = build_request(&Settings::default(), None, &messages);
         let chat = body["messages"].as_array().unwrap();
         assert_eq!(chat.len(), MAX_MESSAGES + 1);
         assert_eq!(chat.iter().filter(|m| m["role"] == "system").count(), 1);

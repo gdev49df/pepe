@@ -1,6 +1,6 @@
 "use strict";
 // Pepe Launcher - everything that happens in the window.
-// Order: helpers, navigation, Play, Mod Workshop, AI Assistant, Friends, Settings, start.
+// Order: helpers, navigation, Builds, Play, Mod Workshop, AI Assistant, Friends, Settings, start.
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -131,7 +131,8 @@ function openTab(name) {
   }
   for (const tab of document.querySelectorAll(".tab")) tab.hidden = tab.id !== `tab-${name}`;
   if (name === "play") drawHero();
-  if (name === "mods") refreshMods();
+  if (name === "builds") guard(loadBuilds);
+  if (name === "mods") guard(loadBuilds).then(refreshMods);
   if (name === "ai") scrollDown($("ai-messages"));
   if (name === "friends") openFriendsTab();
   if (name === "settings") fillSettingsForm();
@@ -155,14 +156,13 @@ $("win-close").addEventListener("click", async () => {
   appWindow.close();
 });
 
-const openFolder = (kind) => guard(() => invoke("open_folder", { kind, version: settings.version }));
+const openFolder = (kind, buildId = settings.buildId) => guard(() => invoke("open_folder", { kind, buildId }));
 
 // ---------------------------------------------------------------------------
 // Settings data
 // ---------------------------------------------------------------------------
 
 let settings = null;
-let versions = [];
 let saving = Promise.resolve();
 
 /** Saves changed settings. Several saves run one after another. */
@@ -176,10 +176,219 @@ function saveSettings(changes) {
 const saveSoon = debounce(() => guard(() => saveSettings({})), 400);
 
 // ---------------------------------------------------------------------------
+// Builds
+// ---------------------------------------------------------------------------
+
+let builds = []; // the newest build first
+let versions = []; // Minecraft releases from 1.16.5 to the newest one
+let editedBuild = null; // the build that is being renamed, or null for a new one
+let wantedLoader = "fabric"; // what the player clicked
+let newLoader = "fabric"; // what the chosen version allows
+
+const currentBuild = () => builds.find((build) => build.id === settings.buildId);
+const loaderName = (build) => (build.loader === "fabric" ? "Fabric" : "Vanilla");
+const usesMods = (build) => build.loader === "fabric";
+
+function describeBuild(build) {
+  const kind = usesMods(build) ? "mod" : "resource pack";
+  const count = build.contentCount;
+  return `${loaderName(build)} ${build.version}, ${count ? `${count} ${kind}${count > 1 ? "s" : ""}` : `no ${kind}s yet`}`;
+}
+
+async function loadBuilds() {
+  builds = await invoke("list_builds");
+  if (!currentBuild()) {
+    settings.buildId = builds[0]?.id ?? "";
+    saveSoon();
+  }
+  showBuilds();
+}
+
+/** Shows the builds in the Play tab, the Builds tab and the Workshop. */
+function showBuilds() {
+  for (const select of document.querySelectorAll(".build-select")) {
+    select.replaceChildren(...builds.map((build) => el("option", { value: build.id }, build.name)));
+    select.value = settings.buildId;
+    select.hidden = !builds.length;
+  }
+  const build = currentBuild();
+  $("hero-title").textContent = build ? build.name : "Create your first build";
+  $("hero-loader").textContent = build ? describeBuild(build) : "Choose a Minecraft version, then add mods to it.";
+  $("play-add-mods").hidden = !build;
+  $("play-add-mods").textContent = build && !usesMods(build) ? "Add resource packs" : "Add mods from the Workshop";
+  $("open-game-folder").hidden = !build;
+  $("launch").textContent = launchLabel();
+  if (launchState === "idle") $("launch-message").textContent = idleMessage();
+
+  $("build-list").replaceChildren(...builds.map(buildCard));
+  if (!builds.length) {
+    $("build-list").append(el("div", { class: "empty" }, "A build is a separate game with its own version, mods and worlds. You have none yet."));
+  }
+}
+
+function buildCard(build) {
+  const openWorkshop = () => {
+    selectBuild(build.id);
+    openTab("mods");
+  };
+  const play = () => {
+    selectBuild(build.id);
+    openTab("play");
+    launch();
+  };
+  return el(
+    "article",
+    { class: "build" },
+    el("span", { class: `avatar build-icon ${build.loader}` }, build.name.charAt(0).toUpperCase()),
+    el(
+      "div",
+      { class: "build-body" },
+      el("strong", {}, build.name),
+      el("span", { class: "hint" }, describeBuild(build)),
+      el(
+        "div",
+        { class: "build-links" },
+        el("button", { class: "link", onclick: openWorkshop }, usesMods(build) ? "Add mods" : "Add resource packs"),
+        el("button", { class: "link", onclick: () => openFolder("game", build.id) }, "Open folder"),
+        el("button", { class: "link", onclick: () => openBuildDialog(build) }, "Rename"),
+        el("button", { class: "link danger", onclick: () => askDelete(build) }, "Delete"),
+      ),
+    ),
+    el("button", { class: "btn primary", disabled: launchState !== "idle", onclick: play }, "Play"),
+  );
+}
+
+function selectBuild(id) {
+  settings.buildId = id;
+  showInstalled = false;
+  saveSoon();
+  showBuilds();
+  if (currentTab === "mods") refreshMods();
+}
+for (const select of document.querySelectorAll(".build-select")) {
+  select.addEventListener("change", () => selectBuild(select.value));
+}
+
+// ----- Create and rename -----
+
+function showLoaderChoice() {
+  const version = versions.find((item) => item.id === $("build-version").value);
+  const fabricPossible = version?.supportsFabric ?? true;
+  newLoader = fabricPossible ? wantedLoader : "vanilla";
+  for (const button of document.querySelectorAll(".loader-button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.loader === newLoader));
+    button.disabled = button.dataset.loader === "fabric" && !fabricPossible;
+  }
+  if (!fabricPossible) $("loader-note").textContent = "Fabric is not ready for this version yet.";
+  else if (newLoader === "fabric") $("loader-note").textContent = "Fabric is needed for mods.";
+  else $("loader-note").textContent = "Vanilla cannot load mods, only resource packs.";
+}
+
+async function loadVersions() {
+  versions = await invoke("get_versions");
+  $("build-version").replaceChildren(
+    ...versions.map((version, index) => el("option", { value: version.id }, index === 0 ? `${version.id} (newest)` : version.id)),
+  );
+}
+
+function showBuildError(message) {
+  $("build-error").textContent = message;
+  $("build-error").hidden = !message;
+}
+
+async function openBuildDialog(build = null) {
+  editedBuild = build;
+  $("build-dialog-title").textContent = build ? "Rename build" : "New build";
+  $("build-save").textContent = build ? "Save" : "Create build";
+  $("build-name").value = build?.name ?? "";
+  $("build-game").hidden = Boolean(build);
+  $("build-save").disabled = false;
+  showBuildError("");
+  if (!$("build-dialog").open) $("build-dialog").showModal();
+  $("build-name").focus();
+  if (build) return;
+
+  wantedLoader = "fabric";
+  if (!versions.length) {
+    $("build-save").disabled = true;
+    $("build-version").replaceChildren(el("option", {}, "Loading versions..."));
+    try {
+      await loadVersions();
+    } catch (error) {
+      $("build-version").replaceChildren();
+      if (!editedBuild) showBuildError(errorText(error));
+      return;
+    }
+  }
+  $("build-save").disabled = false;
+  $("build-version").value = versions[0].id;
+  showLoaderChoice();
+}
+
+for (const button of document.querySelectorAll(".new-build")) {
+  button.addEventListener("click", () => openBuildDialog());
+}
+for (const button of document.querySelectorAll(".loader-button")) {
+  button.addEventListener("click", () => {
+    wantedLoader = button.dataset.loader;
+    showLoaderChoice();
+  });
+}
+$("build-version").addEventListener("change", showLoaderChoice);
+$("build-cancel").addEventListener("click", () => $("build-dialog").close());
+$("build-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = $("build-name").value.trim();
+  $("build-save").disabled = true;
+  try {
+    if (editedBuild) {
+      await invoke("rename_build", { buildId: editedBuild.id, name });
+      await loadBuilds();
+    } else {
+      const build = await invoke("create_build", { name, version: $("build-version").value, loader: newLoader });
+      settings.buildId = build.id;
+      showInstalled = false;
+      saveSoon();
+      await loadBuilds();
+      toast(`${build.name} created. Now you can add ${usesMods(build) ? "mods" : "resource packs"}.`);
+      openTab("mods");
+    }
+    $("build-dialog").close();
+  } catch (error) {
+    showBuildError(errorText(error));
+  } finally {
+    $("build-save").disabled = false;
+  }
+});
+
+// ----- Delete -----
+
+let buildToDelete = null;
+
+function askDelete(build) {
+  buildToDelete = build;
+  $("delete-title").textContent = `Delete ${build.name}?`;
+  $("delete-dialog").showModal();
+}
+$("delete-cancel").addEventListener("click", () => $("delete-dialog").close());
+$("delete-confirm").addEventListener("click", async () => {
+  const build = buildToDelete;
+  $("delete-confirm").disabled = true;
+  await guard(async () => {
+    await invoke("delete_build", { buildId: build.id });
+    toast(`${build.name} moved to the Recycle Bin.`);
+  });
+  $("delete-confirm").disabled = false;
+  $("delete-dialog").close();
+  await guard(loadBuilds);
+});
+
+// ---------------------------------------------------------------------------
 // Play
 // ---------------------------------------------------------------------------
 
 let launchState = "idle";
+let playingVersion = ""; // Minecraft version of the running build
 
 /** Draws a blocky night landscape behind the title. */
 function drawHero() {
@@ -238,35 +447,6 @@ function drawHero() {
 }
 window.addEventListener("resize", debounce(() => currentTab === "play" && drawHero(), 100));
 
-function supportsFabric(version) {
-  return versions.find((item) => item.id === version)?.supportsFabric ?? false;
-}
-
-/** Shows the saved values in the Play tab, the Workshop and the profile card. */
-function showGameChoice() {
-  const fabricPossible = supportsFabric(settings.version);
-  if (!fabricPossible) settings.loader = "vanilla";
-  for (const select of document.querySelectorAll(".version-select")) select.value = settings.version;
-  for (const button of document.querySelectorAll(".loader-button")) {
-    button.setAttribute("aria-pressed", String(button.dataset.loader === settings.loader));
-    button.disabled = button.dataset.loader === "fabric" && !fabricPossible;
-  }
-  $("mod-loader").value = settings.loader;
-  $("mod-loader").options[0].disabled = !fabricPossible;
-  $("fabric-note").hidden = fabricPossible;
-  $("hero-title").textContent = `Minecraft ${settings.version}`;
-  $("hero-loader").textContent = settings.loader === "fabric" ? "With the Fabric mod loader" : "Vanilla, without mods";
-  $("ram").value = settings.ramMb;
-  $("ram-value").textContent = `${settings.ramMb} MB`;
-}
-
-function chooseGame(changes) {
-  Object.assign(settings, changes);
-  showGameChoice();
-  saveSoon();
-  if (currentTab === "mods") refreshMods();
-}
-
 const showProfilePicture = debounce((name) => setPicture($("profile-avatar"), headUrl(name), name), 500);
 
 async function showNickname(name) {
@@ -296,18 +476,7 @@ $("copy-uuid").addEventListener("click", () =>
     toast("UUID copied.");
   }),
 );
-for (const select of document.querySelectorAll(".version-select")) {
-  select.addEventListener("change", () => chooseGame({ version: select.value }));
-}
-for (const button of document.querySelectorAll(".loader-button")) {
-  button.addEventListener("click", () => chooseGame({ loader: button.dataset.loader }));
-}
-$("mod-loader").addEventListener("change", () => chooseGame({ loader: $("mod-loader").value }));
-$("ram").addEventListener("input", () => {
-  settings.ramMb = Number($("ram").value);
-  $("ram-value").textContent = `${settings.ramMb} MB`;
-  saveSoon();
-});
+$("play-add-mods").addEventListener("click", () => openTab("mods"));
 $("open-game-folder").addEventListener("click", () => openFolder("game"));
 
 function showProgress(percent, file = "", size = "") {
@@ -319,24 +488,33 @@ function showProgress(percent, file = "", size = "") {
   $("launch-size").textContent = size;
 }
 
-const LAUNCH_LABELS = { idle: "Play", downloading: "Downloading...", launching: "Launching...", playing: "Playing" };
+const LAUNCH_LABELS = { downloading: "Downloading...", launching: "Launching...", playing: "Playing" };
+
+const idleMessage = () => (builds.length ? "Ready to play" : "Create a build to start playing");
+const launchLabel = () => LAUNCH_LABELS[launchState] ?? (builds.length ? "Play" : "Create build");
 
 function showLaunchStatus(status) {
   launchState = status.state;
-  $("launch").textContent = LAUNCH_LABELS[status.state] ?? "Play";
+  playingVersion = status.version;
   $("launch").disabled = status.state !== "idle";
-  $("launch-message").textContent = status.message || "Ready to play";
+  $("launch-message").textContent = status.message || idleMessage();
   if (status.state !== "downloading") showProgress(null);
+  showBuilds();
   updatePresence();
 }
 
 function showDownload(step) {
   if (launchState !== "downloading") return;
-  $("launch-message").textContent = `Downloading Minecraft ${settings.version}`;
+  $("launch-message").textContent = `Downloading Minecraft ${playingVersion}`;
   showProgress(step.percent, step.file, `${formatSize(step.downloadedBytes)} of ${formatSize(step.totalBytes)}`);
 }
 
-$("launch").addEventListener("click", async () => {
+async function launch() {
+  const build = currentBuild();
+  if (!build) {
+    openBuildDialog();
+    return;
+  }
   if (!NAME_RULE.test($("nickname").value.trim())) {
     toast(NAME_HELP, true);
     $("nickname").focus();
@@ -345,13 +523,14 @@ $("launch").addEventListener("click", async () => {
   $("launch").disabled = true;
   try {
     await saveSettings({ username: $("nickname").value.trim() });
-    toast(`Preparing Minecraft ${settings.version}...`);
-    await invoke("launch_game");
+    toast(`Preparing ${build.name}...`);
+    await invoke("launch_game", { buildId: build.id });
   } catch (error) {
     toast(errorText(error), true);
     showLaunchStatus(await invoke("get_launch_status"));
   }
-});
+}
+$("launch").addEventListener("click", launch);
 
 let crashLog = "";
 
@@ -383,15 +562,20 @@ let showInstalled = false;
 const installing = new Set();
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-const modKey = (id) => `${id}@${settings.version}`;
+const modKey = (id, buildId = settings.buildId) => `${id}@${buildId}`;
 
 function refreshMods() {
-  const packs = settings.loader === "vanilla";
+  const build = currentBuild();
+  $("mods-need-build").hidden = Boolean(build);
+  $("workshop").hidden = !build;
+  $("open-mods-folder").hidden = !build;
+  if (!build) return undefined;
+  const packs = !usesMods(build);
   $("mods-title").textContent = packs ? "Resource Packs" : "Mod Workshop";
   $("open-mods-folder").querySelector("span").textContent = packs ? "Open resource packs folder" : "Open mods folder";
   $("mods-note").textContent = packs
-    ? "Vanilla Minecraft cannot load mods, so these are resource packs. Choose Fabric to see mods."
-    : `Mods for Fabric ${settings.version}. Required extra mods are installed automatically.`;
+    ? `Resource packs for ${build.version}. This build is Vanilla; mods need a Fabric build.`
+    : `Mods for Fabric ${build.version}. Required extra mods are installed automatically.`;
   $("show-installed").setAttribute("aria-pressed", String(showInstalled));
   return showInstalled ? loadInstalled() : searchMods(0);
 }
@@ -406,11 +590,11 @@ async function searchMods(page) {
   if (page === 0) list.replaceChildren(...Array.from({ length: 5 }, () => el("div", { class: "skeleton" })));
   $("load-more").hidden = page === 0;
   $("load-more").disabled = true;
-  const version = settings.version;
+  const { buildId } = settings;
   try {
     const [result, installed] = await Promise.all([
-      invoke("search_mods", { query: $("mod-search").value, version, loader: settings.loader, page }),
-      invoke("list_installed_mods", { version }),
+      invoke("search_mods", { query: $("mod-search").value, buildId, page }),
+      invoke("list_installed_mods", { buildId }),
     ]);
     if (number !== modSearchNumber) return;
     modPage = page;
@@ -418,7 +602,7 @@ async function searchMods(page) {
     const cards = result.mods.map(modCard);
     if (page === 0) {
       list.replaceChildren(...cards);
-      if (!cards.length) list.append(el("div", { class: "empty" }, "Nothing found. Try another word or Minecraft version."));
+      if (!cards.length) list.append(el("div", { class: "empty" }, "Nothing found. Try another word."));
       $("tab-mods").scrollTop = 0;
     } else {
       list.append(...cards);
@@ -475,18 +659,18 @@ function showModAction(box, mod) {
 }
 
 async function installMod(box, mod) {
-  const { version, loader } = settings;
-  const key = modKey(mod.projectId);
+  const build = currentBuild();
+  const key = modKey(mod.projectId, build.id);
   installing.add(key);
   showModAction(box, mod);
   try {
-    const result = await invoke("install_mod", { projectId: mod.projectId, version, loader });
+    const result = await invoke("install_mod", { projectId: mod.projectId, buildId: build.id });
     mod.installed = true;
     const extra = result.installed.length - 1;
-    toast(extra > 0 ? `${mod.title} installed with ${extra} required mod${extra > 1 ? "s" : ""}.` : `${mod.title} installed.`);
-    if (result.missing.length) toast(`Also needed, but not available for ${version}: ${result.missing.join(", ")}.`, true);
-    const installed = await invoke("list_installed_mods", { version });
-    if (settings.version === version) showInstalledCount(installed.length);
+    toast(extra > 0 ? `${mod.title} and ${extra} required mod${extra > 1 ? "s" : ""} added to ${build.name}.` : `${mod.title} added to ${build.name}.`);
+    if (result.missing.length) toast(`Also needed, but not available for ${build.version}: ${result.missing.join(", ")}.`, true);
+    const installed = await invoke("list_installed_mods", { buildId: build.id });
+    if (settings.buildId === build.id) showInstalledCount(installed.length);
   } catch (error) {
     toast(errorText(error), true);
   } finally {
@@ -498,9 +682,9 @@ async function installMod(box, mod) {
 async function loadInstalled() {
   const number = ++modSearchNumber;
   $("load-more").hidden = true;
-  const { version } = settings;
+  const build = currentBuild();
   await guard(async () => {
-    const installed = await invoke("list_installed_mods", { version });
+    const installed = await invoke("list_installed_mods", { buildId: build.id });
     if (number !== modSearchNumber) return;
     showInstalledCount(installed.length);
     const rows = installed.map((mod) => {
@@ -508,7 +692,7 @@ async function loadInstalled() {
       remove.addEventListener("click", async () => {
         remove.disabled = true;
         await guard(async () => {
-          await invoke("remove_mod", { projectId: mod.projectId, version });
+          await invoke("remove_mod", { projectId: mod.projectId, buildId: build.id });
           toast(`${mod.title} removed.`);
         });
         if (showInstalled) loadInstalled();
@@ -521,7 +705,7 @@ async function loadInstalled() {
       );
     });
     $("mod-list").replaceChildren(...rows);
-    if (!rows.length) $("mod-list").append(el("div", { class: "empty" }, `Nothing is installed for Minecraft ${version} yet.`));
+    if (!rows.length) $("mod-list").append(el("div", { class: "empty" }, `Nothing is installed in ${build.name} yet.`));
   });
 }
 
@@ -534,7 +718,7 @@ $("show-installed").addEventListener("click", () => {
   showInstalled = !showInstalled;
   refreshMods();
 });
-$("open-mods-folder").addEventListener("click", () => openFolder(settings.loader === "vanilla" ? "resourcepacks" : "mods"));
+$("open-mods-folder").addEventListener("click", () => openFolder(usesMods(currentBuild()) ? "mods" : "resourcepacks"));
 
 // ---------------------------------------------------------------------------
 // AI Assistant
@@ -695,7 +879,8 @@ function askAboutLog(log) {
     toast("There is no log to analyze.", true);
     return;
   }
-  const setup = `Minecraft ${settings.version}, ${settings.loader}`;
+  const build = currentBuild();
+  const setup = build ? `Minecraft ${build.version}, ${loaderName(build)}` : "Minecraft";
   askAi(`Read this Minecraft log (${setup}). Tell me what went wrong and how to fix it.\n\n\`\`\`\n${log}\n\`\`\``, `Please check my last game log (${setup}).`);
 }
 
@@ -707,7 +892,7 @@ $("ai-form").addEventListener("submit", (event) => {
   if (settings.groqApiKey) $("ai-form").reset();
   askAi(text);
 });
-$("ai-log").addEventListener("click", () => guard(async () => askAboutLog(await invoke("read_game_log", { version: settings.version }))));
+$("ai-log").addEventListener("click", () => guard(async () => askAboutLog(await invoke("read_game_log", { buildId: settings.buildId }))));
 $("ai-clear").addEventListener("click", () => {
   aiSession++;
   aiChat = [];
@@ -958,7 +1143,7 @@ async function setPresence(state) {
   const status = state ?? (playing ? "playing" : "online");
   const { data } = await db
     .from("profiles")
-    .update({ status, playing_version: status === "playing" ? settings.version : null, updated_at: new Date(Date.now() + clockDifference).toISOString() })
+    .update({ status, playing_version: status === "playing" ? playingVersion : null, updated_at: new Date(Date.now() + clockDifference).toISOString() })
     .eq("id", me.id)
     .select("updated_at")
     .maybeSingle();
@@ -1295,7 +1480,14 @@ const SETTING_FIELDS = {
   "set-java": "javaPath",
 };
 
+function showRam() {
+  $("ram-value").textContent = `${$("ram").value} MB`;
+}
+$("ram").addEventListener("input", showRam);
+
 function fillSettingsForm() {
+  $("ram").value = settings.ramMb;
+  showRam();
   for (const [id, name] of Object.entries(SETTING_FIELDS)) $(id).value = settings[name];
 }
 
@@ -1312,7 +1504,7 @@ function isSecretSupabaseKey(key) {
 $("settings-form").addEventListener("submit", (event) => {
   event.preventDefault();
   guard(async () => {
-    const changes = {};
+    const changes = { ramMb: Number($("ram").value) };
     for (const [id, name] of Object.entries(SETTING_FIELDS)) changes[name] = $(id).value.trim();
     if (isSecretSupabaseKey(changes.supabaseAnonKey)) {
       throw new Error("This is the secret Supabase key. Use the anon / publishable key instead.");
@@ -1337,11 +1529,8 @@ $("open-root").addEventListener("click", () => openFolder("root"));
 // ---------------------------------------------------------------------------
 
 async function start() {
-  [settings, versions] = await Promise.all([invoke("get_settings"), invoke("get_versions")]);
-  for (const select of document.querySelectorAll(".version-select")) {
-    select.replaceChildren(...versions.map((version) => el("option", { value: version.id }, version.id)));
-  }
-  showGameChoice();
+  settings = await invoke("get_settings");
+  await loadBuilds();
   $("nickname").value = settings.username;
   setPicture($("profile-avatar"), headUrl(settings.username), settings.username);
   await showNickname(settings.username);
@@ -1354,6 +1543,8 @@ async function start() {
     listen("game-exited", (event) => gameExited(event.payload)),
   ]);
   showLaunchStatus(await invoke("get_launch_status"));
+
+  loadVersions().catch(() => {}); // the "New build" window tries again if this fails
 
   // Go online in the background if the player was logged in before.
   if (settings.supabaseUrl && settings.supabaseAnonKey) connectFriends().catch(() => {});

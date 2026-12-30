@@ -2,8 +2,9 @@
 
 A Minecraft launcher for Windows 11, made with Rust, Tauri v2 and plain HTML/CSS/JS.
 
-- **Play:** offline nickname, Vanilla or Fabric, RAM slider, automatic Java
-- **Mod Workshop:** search and one-click install from Modrinth
+- **Play:** offline nickname, automatic Java
+- **Builds:** separate games with their own version (1.16.5 to the newest), Vanilla or Fabric, mods and worlds
+- **Mod Workshop:** search and one-click install from Modrinth into the chosen build
 - **Friends & Chat:** accounts, friends and live chat through Supabase
 - **AI Assistant:** Minecraft help through the Groq API
 
