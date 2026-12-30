@@ -210,8 +210,8 @@ final class Solid {
 	void leaf(Sheet.Item item, double[] m) {
 		double[] c = {-8, 8, 0, -8, -8, 0, 8, -8, 0, 8, 8, 0};
 		float e = 0.01F;
-		Face f = face(m, c, item.u(e), item.v(e), item.u(16 - e), item.v(16 - e), false, 1);
-		if (f == null) f = face(m, c, item.u(e), item.v(e), item.u(16 - e), item.v(16 - e), true, 0.85);
+		Face f = face(m, c, item.u(e), item.v(e), item.u(16 - e), item.v(16 - e), false, 1.45);
+		if (f == null) f = face(m, c, item.u(e), item.v(e), item.u(16 - e), item.v(16 - e), true, 1.25);
 		if (f != null) draw(Sheet.ART, new ArrayList<>(List.of(f)));
 	}
 }

@@ -467,7 +467,7 @@ public final class Menu {
 				default -> {
 					solid.x = x + Math.sin(time * 1.3 + f.phase) * 16 * s;
 					solid.y = y;
-					solid.scale = (f.kind == Scene.Weather.LEAVES ? 1.75 : 1.2) * f.z * s;
+					solid.scale = (f.kind == Scene.Weather.LEAVES ? 2.0 : 1.7) * f.z * s;
 					solid.tint = f.color;
 					solid.alpha = a;
 					double[] m = Solid.mul(Solid.rotZ(f.angle * 0.7), Solid.mul(Solid.rotX(f.angle + f.phase), Solid.rotY(f.angle * 0.6)));
