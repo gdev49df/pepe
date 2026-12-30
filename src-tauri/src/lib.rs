@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
@@ -219,6 +220,30 @@ fn open_link(url: String) -> Result<(), String> {
         .map_err(|e| format!("Не удалось открыть браузер: {e}"))
 }
 
+/// The standard Minecraft skin for the 3D character, as a data URL.
+/// It is loaded once and then kept on the disk.
+#[tauri::command]
+async fn get_steve_skin(state: State<'_, AppState>) -> Result<String, String> {
+    const URL: &str = "https://mc-heads.net/skin/MHF_Steve";
+    let is_png = |bytes: &[u8]| bytes.starts_with(b"\x89PNG") && bytes.len() < 100_000;
+    let file = state.game_root.join("cache").join("steve.png");
+    let bytes = match tokio::fs::read(&file).await {
+        Ok(bytes) if is_png(&bytes) => bytes,
+        _ => {
+            let answer = state.client.get(URL).send().await.and_then(|r| r.error_for_status());
+            let bytes = answer.map_err(|e| network_error(&e))?.bytes().await;
+            let bytes = bytes.map_err(|e| network_error(&e))?.to_vec();
+            if !is_png(&bytes) {
+                return Err("Сервер скинов прислал не картинку.".into());
+            }
+            minecraft::write_file(&file, &bytes).await?;
+            bytes
+        }
+    };
+    let text = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(format!("data:image/png;base64,{text}"))
+}
+
 // ---------------------------------------------------------------------------
 // Start of the app
 // ---------------------------------------------------------------------------
@@ -257,6 +282,7 @@ pub fn run() {
             save_settings,
             open_folder,
             open_link,
+            get_steve_skin,
             builds::list_builds,
             builds::create_build,
             builds::rename_build,

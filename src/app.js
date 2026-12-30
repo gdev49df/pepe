@@ -1,7 +1,7 @@
 "use strict";
 // Exclusive Launcher - everything that happens in the window.
-// Order: helpers, navigation, accounts and cosmetics, builds, home, mods, AI, friends, settings, start.
-// hats.js and character.js are loaded before this file.
+// Order: helpers, navigation, accounts, builds, home, mods, AI, friends, profile, settings, start.
+// config.js and character.js are loaded before this file.
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -155,8 +155,8 @@ function openTab(name) {
   showSidePanel();
   if (name === "builds") guard(loadBuilds);
   if (name === "mods") guard(loadBuilds).then(refreshMods);
-  if (name === "cosmetics") drawHats();
   if (name === "accounts") drawAccounts();
+  if (name === "profile") openProfileTab();
   if (name === "friends") openFriendsTab();
   if (name === "ai") scrollDown($("ai-messages"));
   if (name === "settings") fillSettingsForm();
@@ -218,6 +218,22 @@ $("stars-switch").addEventListener("click", () => {
   drawSky();
 });
 
+const ACCENTS = [["#6246e3", "Фиолетовый"], ["#3358d4", "Синий"], ["#0f7a55", "Зелёный"], ["#c2410c", "Оранжевый"], ["#be185d", "Розовый"]];
+
+function showAccent() {
+  const saved = store.read("accent", "");
+  const accent = ACCENTS.some(([color]) => color === saved) ? saved : ACCENTS[0][0];
+  document.documentElement.style.setProperty("--acc", accent);
+  CharacterView.accent = accent;
+  $("accents").replaceChildren(
+    ...ACCENTS.map(([color, name]) => {
+      const button = el("button", { type: "button", title: name, "aria-label": name, "aria-pressed": String(color === accent), onclick: () => (store.write("accent", color), showAccent()) });
+      button.style.background = color;
+      return button;
+    }),
+  );
+}
+
 /** Asks before something is removed. */
 let confirmAction = null;
 function askConfirm(title, text, button, action) {
@@ -275,20 +291,18 @@ function saveSettings(changes) {
 const saveSoon = debounce(() => guard(() => saveSettings({})), 400);
 
 // ---------------------------------------------------------------------------
-// Accounts, skins and cosmetics
+// Accounts and skins
 // ---------------------------------------------------------------------------
 
+const MAX_SKINS = 15;
 let renaming = false;
+let steve = ""; // the standard skin, loaded when the launcher starts
 
-/** The chosen hat, or "" if it is no longer in the collection. */
-function wornHat() {
-  const hat = store.read("hat", "");
-  return HATS.some(([id]) => id === hat) ? hat : "";
-}
+/** The skin of an account; "" means Steve. */
+const skinOf = (name) => store.read(`skin-${name}`, "");
 
 function showCharacter() {
-  CharacterView.hat = wornHat();
-  CharacterView.skin = store.read(`skin-${settings.username}`, "");
+  CharacterView.skin = skinOf(settings.username) || steve;
 }
 
 function drawAccounts() {
@@ -296,9 +310,9 @@ function drawAccounts() {
   $("profile-name").textContent = name;
   setPicture($("profile-avatar"), headUrl(name), name);
   showCharacter();
+  drawSkins();
 
   $("account-name").textContent = name;
-  $("skin-reset").hidden = !store.read(`skin-${name}`, "");
   $("account-remove").disabled = settings.accounts.length < 2;
   $("account-list").replaceChildren(
     ...settings.accounts.map((account) =>
@@ -310,10 +324,62 @@ function drawAccounts() {
       ),
     ),
   );
-  guard(async () => {
-    const uuid = await invoke("get_offline_uuid", { username: name });
-    if (settings.username === name) $("uuid").textContent = uuid;
-  });
+}
+
+/** Draws the front of a skin: head, body, arms and legs with the outer layer. */
+function drawSkinFront(canvas, source) {
+  canvas.width = 16;
+  canvas.height = 32;
+  if (!source) return;
+  const image = new Image();
+  image.onload = () => {
+    const paint = canvas.getContext("2d");
+    const old = image.height < 64;
+    const part = (x, y, w, h, left, top) => paint.drawImage(image, x, y, w, h, left, top, w, h);
+    part(8, 8, 8, 8, 4, 0);
+    part(20, 20, 8, 12, 4, 8);
+    part(44, 20, 4, 12, 0, 8);
+    part(4, 20, 4, 12, 4, 20);
+    part(old ? 44 : 36, old ? 20 : 52, 4, 12, 12, 8);
+    part(old ? 4 : 20, old ? 20 : 52, 4, 12, 8, 20);
+    part(40, 8, 8, 8, 4, 0);
+    if (old) return;
+    part(20, 36, 8, 12, 4, 8);
+    part(44, 36, 4, 12, 0, 8);
+    part(52, 52, 4, 12, 12, 8);
+    part(4, 36, 4, 12, 4, 20);
+    part(4, 52, 4, 12, 8, 20);
+  };
+  image.src = source;
+}
+
+function drawSkins() {
+  const skins = store.read("skins", []);
+  const worn = skinOf(settings.username);
+  $("skin-count").textContent = `${skins.length} / ${MAX_SKINS}`;
+  const wear = (skin) => {
+    store.write(`skin-${settings.username}`, skin);
+    showCharacter();
+    drawSkins();
+  };
+  const tile = (skin, name) => {
+    const canvas = el("canvas");
+    drawSkinFront(canvas, skin || steve);
+    return el("button", { class: "skin", "aria-pressed": String(skin === worn), onclick: () => wear(skin) }, canvas, name);
+  };
+  const remove = (skin) => {
+    store.write("skins", store.read("skins", []).filter((item) => item !== skin));
+    for (const account of settings.accounts) if (skinOf(account) === skin) store.write(`skin-${account}`, "");
+    showCharacter();
+    drawSkins();
+  };
+  $("skin-list").replaceChildren(
+    el("button", { class: "skin add", disabled: skins.length >= MAX_SKINS, onclick: () => $("skin-file").click() }, icon("plus"), "Загрузить свой скин"),
+    tile("", "Стив"),
+    ...skins.map((skin, index) =>
+      el("div", { class: "skin-box" }, tile(skin, `Скин ${index + 1}`), el("button", { class: "icon-button", "aria-label": `Удалить скин ${index + 1}`, onclick: () => remove(skin) }, icon("close"))),
+    ),
+  );
 }
 
 function chooseAccount(name) {
@@ -347,9 +413,7 @@ $("account-form").addEventListener("submit", (event) => {
     return;
   }
   if (renaming) {
-    const skin = store.read(`skin-${old}`, "");
-    store.write(`skin-${old}`, "");
-    if (skin) store.write(`skin-${name}`, skin);
+    store.write(`skin-${name}`, skinOf(old));
     settings.accounts = settings.accounts.map((account) => (account === old ? name : account));
   } else {
     settings.accounts = [...settings.accounts, name];
@@ -365,54 +429,27 @@ $("account-remove").addEventListener("click", () => {
     chooseAccount(settings.accounts[0]);
   });
 });
-$("account-hats").addEventListener("click", () => openTab("cosmetics"));
-$("copy-uuid").addEventListener("click", () => copyText($("uuid").textContent, "UUID скопирован."));
-$("skin-load").addEventListener("click", () => $("skin-file").click());
+$("account-profile").addEventListener("click", () => openTab("profile"));
+$("copy-uuid").addEventListener("click", () => guard(async () => copyText(await invoke("get_offline_uuid", { username: settings.username }), "UUID скопирован.")));
+$("spin").addEventListener("click", () => {
+  CharacterView.cam.spin = !CharacterView.cam.spin;
+  $("spin").querySelector("use").setAttribute("href", CharacterView.cam.spin ? "#i-pause" : "#i-play");
+});
 $("skin-file").addEventListener("change", () =>
   guard(async () => {
     const file = $("skin-file").files[0];
     $("skin-file").value = "";
     if (!file) return;
     if (file.size > 100_000) throw new Error("Файл слишком большой. Нужен скин PNG 64×64 или 64×32.");
-    store.write(`skin-${settings.username}`, await CharacterView.readSkin(file));
-    drawAccounts();
+    const skin = await CharacterView.readSkin(file);
+    const skins = store.read("skins", []);
+    if (!skins.includes(skin)) store.write("skins", [...skins, skin]);
+    store.write(`skin-${settings.username}`, skin);
+    showCharacter();
+    drawSkins();
     toast("Скин загружен.");
   }),
 );
-$("skin-reset").addEventListener("click", () => {
-  store.write(`skin-${settings.username}`, "");
-  drawAccounts();
-});
-
-function drawHats() {
-  const worn = wornHat();
-  const search = $("hat-search").value.trim().toLowerCase();
-  const found = HATS.filter(([, name]) => name.toLowerCase().includes(search));
-  $("hat-count").textContent = String(HATS.length);
-  $("hat-list").replaceChildren(
-    ...found.map(([id, name]) =>
-      el(
-        "button",
-        { class: "hat", "aria-pressed": String(id === worn), onclick: () => wearHat(id === worn ? "" : id) },
-        el("img", { src: `hats/${id}.webp`, alt: "", loading: "lazy" }),
-        el("strong", {}, name),
-        el("span", { class: "hint" }, id === worn ? "Надета" : "Примерить"),
-      ),
-    ),
-  );
-  if (!found.length) $("hat-list").append(el("div", { class: "empty" }, "Такой шляпы нет."));
-  $("hat-name").textContent = HATS.find(([id]) => id === worn)?.[1] ?? "Без шляпы";
-  $("hat-off").hidden = !worn;
-}
-
-function wearHat(id) {
-  store.write("hat", id);
-  showCharacter();
-  drawHats();
-}
-$("hat-search").addEventListener("input", drawHats);
-$("hat-off").addEventListener("click", () => wearHat(""));
-
 // The character looks at the mouse on the home page and can be turned by hand elsewhere.
 document.addEventListener("mousemove", (event) => {
   const limit = (value, border) => Math.max(-border, Math.min(border, value));
@@ -426,7 +463,8 @@ for (const canvas of document.querySelectorAll("canvas.figure")) {
     CharacterView.cam.pitch = Math.max(-25, Math.min(40, CharacterView.cam.pitch + event.movementY * 0.4));
   });
 }
-Object.assign(CharacterView.cam, { yaw: 24, pitch: 6, zoom: 0.62 });
+Object.assign(CharacterView.cam, { yaw: 24, pitch: 6, zoom: 0.62, spin: false });
+$("spin").querySelector("use").setAttribute("href", "#i-play");
 
 // ---------------------------------------------------------------------------
 // Builds
@@ -466,6 +504,7 @@ function showBuilds() {
   $("play-add-mods").hidden = !build;
   $("open-game-folder").hidden = !build;
   $("launch-label").textContent = launchLabel();
+  $("launch-version").textContent = build ? describeVersion(build) : "";
 
   $("side-builds").replaceChildren(
     ...builds.map((item) =>
@@ -535,6 +574,66 @@ function selectBuild(id) {
 for (const select of document.querySelectorAll(".build-select")) {
   select.addEventListener("change", () => selectBuild(select.value));
 }
+
+// ----- Quick choice of a version next to the Play button -----
+
+let quickLoader = "fabric";
+
+function drawVersionMenu() {
+  for (const button of document.querySelectorAll("[data-quick]")) button.setAttribute("aria-pressed", String(button.dataset.quick === quickLoader));
+  const search = $("version-search").value.trim();
+  const build = currentBuild();
+  const found = versions.filter((version) => version.loaders.includes(quickLoader) && version.id.includes(search));
+  $("version-list").replaceChildren(
+    ...found.map(({ id }) => el("button", { "aria-pressed": String(build?.version === id && build.loader === quickLoader), onclick: () => chooseVersion(id) }, id)),
+  );
+  if (!found.length) $("version-list").append(el("div", { class: "empty" }, versions.length ? "Такой версии нет." : "Загружаю версии..."));
+}
+
+function closeVersionMenu() {
+  $("version-menu").hidden = true;
+  $("version-button").setAttribute("aria-expanded", "false");
+}
+
+/** Takes the build "Fabric 1.21.4" or makes it, so nobody has to fill in a form. */
+async function chooseVersion(version) {
+  const loader = quickLoader;
+  closeVersionMenu();
+  await guard(async () => {
+    const name = describeVersion({ loader, version });
+    const old = builds.find((build) => build.name === name && build.version === version && build.loader === loader);
+    const build = old ?? (await invoke("create_build", { name, version, loader }));
+    selectBuild(build.id);
+    await loadBuilds();
+  });
+}
+
+$("version-button").addEventListener("click", async (event) => {
+  event.stopPropagation();
+  if (!$("version-menu").hidden) {
+    closeVersionMenu();
+    return;
+  }
+  quickLoader = currentBuild()?.loader ?? "fabric";
+  $("version-search").value = "";
+  $("version-menu").hidden = false;
+  $("version-button").setAttribute("aria-expanded", "true");
+  drawVersionMenu();
+  if (!versions.length) {
+    await guard(loadVersions);
+    drawVersionMenu();
+  }
+});
+$("version-menu").addEventListener("click", (event) => event.stopPropagation());
+$("version-search").addEventListener("input", drawVersionMenu);
+for (const button of document.querySelectorAll("[data-quick]")) {
+  button.addEventListener("click", () => {
+    quickLoader = button.dataset.quick;
+    drawVersionMenu();
+  });
+}
+document.addEventListener("click", closeVersionMenu);
+document.addEventListener("keydown", (event) => event.key === "Escape" && closeVersionMenu());
 
 // ----- Create and rename -----
 
@@ -655,6 +754,7 @@ function showLaunchStatus(status) {
   launchState = status.state;
   playingVersion = status.version;
   $("launch").disabled = launchState !== "idle";
+  $("version-button").disabled = launchState !== "idle";
   $("launch-info").hidden = launchState === "idle";
   $("launch-message").textContent = status.message;
   CharacterView.fps = launchState === "playing" ? 30 : 60; // leave the graphics card to the game
@@ -1062,11 +1162,7 @@ async function askAi(content, shown) {
 
 // ----- What the AI proposes to do -----
 
-const ACTION_TEXT = {
-  create_build: { button: "Собрать", busy: "Собираю" },
-  add_mods: { button: "Установить", busy: "Ставлю" },
-  remove_mods: { button: "Удалить", busy: "Удаляю" },
-};
+const ACTION_TEXT = { create_build: "Собираю", add_mods: "Ставлю", remove_mods: "Удаляю" };
 
 function readAnswer({ text, action }) {
   if (!action || !ACTION_TEXT[action.kind]) return { role: "assistant", content: text };
@@ -1078,7 +1174,9 @@ function readAnswer({ text, action }) {
 /** What the AI should remember about a message, including its proposals. */
 function historyText({ content, action }) {
   if (!action) return content;
-  const status = action.result ? `Result: ${action.result}` : "The player has not confirmed it yet.";
+  let status = "The player has not answered yet.";
+  if (action.declined) status = "The player declined it. Do not propose the same again without asking what to change.";
+  else if (action.result) status = `Result: ${action.result}`;
   return `${content}\n\n[Proposal ${action.kind}: ${[action.name, action.version, action.loader].filter(Boolean).join(", ")} mods: ${action.mods.join(", ")}. ${status}]`;
 }
 
@@ -1089,24 +1187,62 @@ function actionCard(message) {
   const tag = action.kind === "create_build" ? describeVersion(action) : target && describeVersion(target);
   const lost = action.kind !== "create_build" && !target;
   let bottom;
-  if (action.result) bottom = el("p", { class: "action-result" }, action.result);
+  if (action.declined) bottom = el("p", { class: "hint" }, "Отклонено.");
+  else if (action.result) bottom = el("p", { class: "action-result" }, action.result);
   else if (action.progress) bottom = el("p", { class: "action-result", role: "status" }, action.progress);
   else if (lost) bottom = el("p", { class: "hint" }, "Этой сборки больше нет.");
-  else bottom = el("button", { class: action.kind === "remove_mods" ? "btn danger" : "btn primary", onclick: () => runAction(message) }, ACTION_TEXT[action.kind].button);
+  else {
+    bottom = el(
+      "div",
+      { class: "action-buttons" },
+      el("button", { class: "btn primary", onclick: () => runAction(message) }, "Разрешить"),
+      el("button", { class: "btn", "aria-pressed": String(Boolean(action.editing)), onclick: () => editAction(message) }, "Изменить"),
+      el("button", { class: "btn", onclick: () => declineAction(message) }, "Отклонить"),
+    );
+  }
   return el(
     "div",
     { class: "action" },
     el("div", { class: "action-head" }, el("strong", {}, title), tag ? el("span", { class: "tag" }, tag) : null),
-    action.mods.length ? el("div", { class: "action-mods" }, ...action.mods.map((name) => el("span", { class: "tag" }, name))) : null,
+    action.mods.length
+      ? el(
+          "div",
+          { class: "action-mods" },
+          ...action.mods.map((name) =>
+            action.editing ? el("button", { class: "tag", title: "Убрать", onclick: () => dropMod(message, name) }, name) : el("span", { class: "tag" }, name),
+          ),
+        )
+      : null,
+    action.editing ? el("p", { class: "hint" }, "Нажмите на мод, чтобы убрать его, или напишите ИИ, что поменять.") : null,
     bottom,
   );
+}
+
+/** Lets the player take mods out of a proposal or ask the AI for another one. */
+function editAction(message) {
+  message.action.editing = !message.action.editing;
+  drawAiChat();
+  if (message.action.editing) $("ai-input").focus();
+}
+
+function dropMod(message, name) {
+  message.action.mods = message.action.mods.filter((mod) => mod !== name);
+  store.write("ai-chat", aiChat);
+  drawAiChat();
+}
+
+function declineAction(message) {
+  message.action.editing = false;
+  message.action.declined = true;
+  store.write("ai-chat", aiChat);
+  drawAiChat();
 }
 
 const simple = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 /** Finds the mod that the AI means. A different mod is never taken instead. */
 async function findMod(name, buildId) {
-  const { mods } = await invoke("search_mods", { query: name, sort: "popular", category: "", buildId, page: 0 });
+  const { mods } = await invoke("search_mods", { query: name.replace(/[-_]+/g, " "), sort: "popular", category: "", buildId, page: 0 });
   const wanted = simple(name);
   const slug = (mod) => simple(mod.pageUrl.split("/").pop());
   return (
@@ -1125,13 +1261,14 @@ async function runAction(message) {
     return;
   }
   actionRunning = true;
+  action.editing = false;
   const show = (text) => {
     action.progress = text;
     if (aiChat.includes(message)) drawAiChat();
   };
   const done = [];
   const failed = [];
-  show(`${ACTION_TEXT[action.kind].busy}...`);
+  show(`${ACTION_TEXT[action.kind]}...`);
   try {
     if (action.kind === "create_build" && !action.buildId) {
       const build = await invoke("create_build", { name: action.name, version: action.version, loader: action.loader });
@@ -1142,7 +1279,7 @@ async function runAction(message) {
     const { buildId } = action;
     const installed = action.kind === "remove_mods" ? await invoke("list_installed_mods", { buildId }) : [];
     for (const [index, name] of action.mods.entries()) {
-      show(`${ACTION_TEXT[action.kind].busy}: ${index + 1} из ${action.mods.length}, ${name}`);
+      show(`${ACTION_TEXT[action.kind]}: ${index + 1} из ${action.mods.length}, ${name}`);
       try {
         if (action.kind === "remove_mods") {
           const mod = installed.find((item) => simple(item.title) === simple(name));
@@ -1223,9 +1360,15 @@ let chatLoad = 0;
 let unread = {}; // friend id -> number of new messages
 let channels = [];
 let watchedIds = "";
+const pictures = new Map(); // player id -> { version, image }, own pictures of players
 let clockDifference = 0; // server time minus the time of this computer
 let presenceTimer = null;
 let registering = false;
+
+/** Address and public key: from the settings or from config.js. */
+function supabaseProject() {
+  return settings.supabaseUrl && settings.supabaseAnonKey ? [settings.supabaseUrl, settings.supabaseAnonKey] : [SUPABASE_URL, SUPABASE_KEY];
+}
 
 /** Waits until the Supabase script from index.html is loaded. */
 function supabaseReady() {
@@ -1287,12 +1430,13 @@ let connecting = null;
 /** Connects to Supabase and continues the last login, if there is one. */
 function connectFriends() {
   connecting ??= (async () => {
-    const key = `${settings.supabaseUrl}|${settings.supabaseAnonKey}`;
+    const [url, publicKey] = supabaseProject();
+    const key = `${url}|${publicKey}`;
     if (db && dbKey === key) return;
     await stopSocial();
     db = null;
     await supabaseReady();
-    db = window.supabase.createClient(settings.supabaseUrl, settings.supabaseAnonKey);
+    db = window.supabase.createClient(url, publicKey);
     dbKey = key;
     const { session } = dataOf(await db.auth.getSession());
     if (session) await startSocial(session.user.id);
@@ -1301,7 +1445,7 @@ function connectFriends() {
 }
 
 async function openFriendsTab() {
-  if (!settings.supabaseUrl || !settings.supabaseAnonKey) {
+  if (!supabaseProject()[0]) {
     showFriendsSetup("Чтобы включить друзей и чат, укажите в настройках Project URL и ключ Supabase.", "Открыть настройки", () => openTab("settings"));
     return;
   }
@@ -1336,7 +1480,7 @@ function showAuthForm(register) {
 
 /** Supabase needs an email address, so one is made from the username. It is never used. */
 function loginEmail(username) {
-  return `${username.toLowerCase()}@${new URL(settings.supabaseUrl).hostname}`;
+  return `${username.toLowerCase()}@${new URL(supabaseProject()[0]).hostname}`;
 }
 
 $("auth-switch").addEventListener("click", () => showAuthForm(!registering));
@@ -1446,10 +1590,13 @@ async function setPresence(state) {
     .from("profiles")
     .update({ status, playing_version: status === "playing" ? playingVersion : null, updated_at: new Date(Date.now() + clockDifference).toISOString() })
     .eq("id", me.id)
-    .select("updated_at")
+    .select("*")
     .maybeSingle();
   // The database writes its own time; this corrects a wrong clock on this computer.
-  if (data) clockDifference = Date.parse(data.updated_at) - Date.now();
+  if (!data) return;
+  clockDifference = Date.parse(data.updated_at) - Date.now();
+  if (me?.id === data.id) me = data;
+  if (currentTab === "profile") drawProfile();
 }
 
 function updatePresence() {
@@ -1502,7 +1649,33 @@ async function loadPeople() {
   if (openChat && !friends.some((friend) => friend.profile.id === openChat)) closeChat();
   if (channels.length) watchFriends();
   drawPeople();
+  loadPictures().catch(() => {});
 }
+
+/** Loads pictures that are new or have changed. */
+async function loadPictures() {
+  if (!me) return;
+  const people = [me, ...[...friends, ...incoming, ...sent].map((item) => item.profile)];
+  const wanted = people.filter((player) => player.avatar_version > 0 && pictures.get(player.id)?.version !== player.avatar_version);
+  if (!wanted.length) return;
+  const rows = dataOf(await db.from("avatars").select("*").in("user_id", wanted.map((player) => player.id)));
+  for (const { user_id: id, image } of rows) pictures.set(id, { version: wanted.find((player) => player.id === id).avatar_version, image });
+  drawPeople();
+  if (currentTab === "profile") drawProfile();
+}
+
+/** A player's own picture, or the head of the Minecraft skin. */
+function playerPicture(profile) {
+  const own = pictures.get(profile.id)?.image;
+  if (!own) return avatar(profile.username);
+  const box = el("span", { class: "avatar photo" });
+  setPicture(box, own, profile.username);
+  return box;
+}
+
+// 1 hour in the game gives level 2, 8 hours level 5, 50 hours level 11.
+const levelOf = (profile) => Math.floor(Math.sqrt((profile.play_seconds / 3600) * 2)) + 1;
+const hoursForLevel = (level) => (level - 1) ** 2 / 2;
 
 const reloadPeopleSoon = debounce(() => guard(loadPeople), 300);
 
@@ -1523,6 +1696,7 @@ function watchFriends() {
       const friend = friends.find((item) => item.profile.id === profile.id);
       if (friend) friend.profile = profile;
       drawPeople();
+      loadPictures().catch(() => {});
     })
     .subscribe();
   channel.isFriendStatus = true;
@@ -1557,7 +1731,7 @@ function drawPeople() {
 
 function friendRow({ friendshipId, profile }) {
   const status = statusOf(profile);
-  const picture = avatar(profile.username);
+  const picture = playerPicture(profile);
   picture.append(el("i", { class: `dot ${status.kind}` }));
   const count = unread[profile.id];
   return el(
@@ -1567,7 +1741,7 @@ function friendRow({ friendshipId, profile }) {
       "button",
       { class: "person-main", title: "Открыть чат", onclick: () => startChat(profile.id) },
       picture,
-      el("span", {}, el("strong", {}, profile.username), el("span", { class: `status ${status.kind}` }, status.text)),
+      el("span", {}, el("strong", {}, profile.username), el("span", { class: "level" }, `ур. ${levelOf(profile)}`), el("span", { class: `status ${status.kind}` }, status.text)),
       count ? el("span", { class: "badge" }, String(count)) : null,
     ),
     menuButton([
@@ -1587,7 +1761,7 @@ function requestRow({ friendshipId, profile }) {
   return el(
     "div",
     { class: "person" },
-    el("span", { class: "person-main" }, avatar(profile.username), el("strong", {}, profile.username)),
+    el("span", { class: "person-main" }, playerPicture(profile), el("strong", {}, profile.username)),
     mine ? null : el("button", { class: "btn install", onclick: () => guard(() => acceptRequest(friendshipId, profile.username)) }, "Принять"),
     el("button", { class: "btn danger", onclick: () => guard(() => deleteFriendship(friendshipId)) }, mine ? "Отменить" : "Отклонить"),
   );
@@ -1619,12 +1793,8 @@ async function deleteFriendship(id) {
 
 /** Finds a player by the 10-digit friend code or by the exact username. */
 async function findPlayer(text) {
-  if (/^\d{10}$/.test(text)) {
-    const byCode = dataOf(await db.from("profiles").select("*").eq("friend_code", text).maybeSingle());
-    if (byCode) return byCode;
-  }
-  if (!NAME_RULE.test(text)) throw new Error("Введите ник или код дружбы из 10 цифр.");
-  return dataOf(await db.from("profiles").select("*").ilike("username", text.replaceAll("_", "\\_")).maybeSingle());
+  if (!/^\d{10}$/.test(text) && !NAME_RULE.test(text)) throw new Error("Введите ник или код дружбы из 10 цифр.");
+  return dataOf(await db.rpc("find_player", { query: text }).maybeSingle());
 }
 
 $("add-friend").addEventListener("submit", async (event) => {
@@ -1694,7 +1864,7 @@ function startChat(friendId) {
     $("chat-messages").replaceChildren(el("div", { class: "empty" }, "Загружаю сообщения..."));
   }
   $("chat-name").textContent = friend.profile.username;
-  setPicture($("chat-avatar"), headUrl(friend.profile.username), friend.profile.username);
+  $("chat-avatar").replaceChildren(playerPicture(friend.profile));
   showFriendsView("social");
   loadChat(friendId);
   drawPeople();
@@ -1780,6 +1950,60 @@ setupComposer($("chat-input"), $("chat-form"));
 $("chat-back").addEventListener("click", closeChat);
 
 // ---------------------------------------------------------------------------
+// My profile
+// ---------------------------------------------------------------------------
+
+async function openProfileTab() {
+  drawProfile();
+  if (!me && supabaseProject()[0]) await connectFriends().catch(() => {});
+  drawProfile();
+}
+
+function drawProfile() {
+  $("profile-guest").hidden = Boolean(me);
+  $("profile-card").hidden = !me;
+  if (!me) return;
+  const level = levelOf(me);
+  const hours = me.play_seconds / 3600;
+  const [from, to] = [hoursForLevel(level), hoursForLevel(level + 1)];
+  const minutesLeft = Math.ceil((to - hours) * 60);
+  $("my-name").textContent = me.username;
+  $("my-level").textContent = String(level);
+  $("level-title").textContent = `До уровня ${level + 1}`;
+  $("level-left").textContent = minutesLeft < 60 ? `ещё ${minutesLeft} мин` : `ещё ${Math.floor(minutesLeft / 60)} ч ${minutesLeft % 60} мин`;
+  $("level-fill").style.width = `${((hours - from) / (to - from)) * 100}%`;
+  $("my-time").textContent = `${Math.floor(hours)} ч ${Math.floor((me.play_seconds % 3600) / 60)} мин`;
+  $("my-friends").textContent = String(friends.length);
+  $("my-code-profile").textContent = me.friend_code;
+  setPicture($("change-avatar"), pictures.get(me.id)?.image ?? headUrl(me.username), me.username);
+}
+
+/** Cuts the middle square out of a picture and makes it 128 x 128. */
+async function makeAvatar(file) {
+  const image = await createImageBitmap(file).catch(() => null);
+  if (!image) throw new Error("Это не картинка. Подойдёт PNG, JPG или WebP.");
+  const side = Math.min(image.width, image.height);
+  const canvas = el("canvas", { width: 128, height: 128 });
+  canvas.getContext("2d").drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 128, 128);
+  return canvas.toDataURL("image/webp", 0.85);
+}
+
+for (const id of ["change-avatar", "change-avatar-text"]) $(id).addEventListener("click", () => $("avatar-file").click());
+$("avatar-file").addEventListener("change", () =>
+  guard(async () => {
+    const file = $("avatar-file").files[0];
+    $("avatar-file").value = "";
+    if (!file || !me) return;
+    const image = await makeAvatar(file);
+    dataOf(await db.from("avatars").upsert({ user_id: me.id, image }));
+    await setPresence();
+    await loadPictures();
+    toast("Аватарка обновлена.");
+  }),
+);
+$("profile-login").addEventListener("click", () => openTab("friends"));
+
+// ---------------------------------------------------------------------------
 // Settings tab
 // ---------------------------------------------------------------------------
 
@@ -1840,9 +2064,17 @@ $("open-root").addEventListener("click", () => openFolder("root"));
 async function start() {
   settings = await invoke("get_settings");
   await loadBuilds();
+  showAccent();
   drawSky();
   drawAccounts();
   CharacterView.start();
+  invoke("get_steve_skin")
+    .then((skin) => {
+      steve = skin;
+      showCharacter();
+      drawSkins();
+    })
+    .catch(() => {}); // without internet the built-in character stays
   drawAiChat();
   openTab("play");
 
@@ -1856,7 +2088,7 @@ async function start() {
   loadVersions().catch(() => {}); // the new build window tries again if this fails
 
   // Go online in the background if the player was logged in before.
-  if (settings.supabaseUrl && settings.supabaseAnonKey) connectFriends().catch(() => {});
+  if (supabaseProject()[0]) connectFriends().catch(() => {});
 }
 
 guard(start);

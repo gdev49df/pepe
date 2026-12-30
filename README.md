@@ -5,7 +5,7 @@ A Minecraft launcher for Windows 11, made with Rust, Tauri v2 and plain HTML/CSS
 - **Home:** 3D character, chosen build, automatic Java
 - **Builds:** separate games with their own version (1.16.5 to the newest), Fabric, Forge, NeoForge or Vanilla, mods and worlds
 - **Mods:** search, categories and one-click install from Modrinth into the chosen build
-- **Cosmetics and accounts:** offline nicknames, own skins and 3D hats for the launcher's character
+- **Accounts and profile:** offline nicknames, skins for the launcher's character, avatar and level
 - **Friends:** friend codes, requests, statuses and live chat through Supabase
 - **AI assistant:** Minecraft help, puts builds together; the Groq key stays in a Cloudflare Worker
 
@@ -22,6 +22,12 @@ npm.cmd run tauri build   # create the installer
 ```
 
 The installer appears in `src-tauri\target\release\bundle\nsis`.
+
+## Friends and chat
+
+1. Create a project on supabase.com and turn off "Confirm email" (Authentication, Email provider).
+2. Run `supabase/setup.sql` in the SQL Editor.
+3. Put the Project URL and the publishable key into `src/config.js`, so that players do not need them.
 
 ## AI worker
 

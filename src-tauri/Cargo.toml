@@ -1,6 +1,6 @@
 [package]
 name = "pepe-launcher"
-version = "1.3.0"
+version = "1.4.0"
 description = "Exclusive Launcher - a modern Minecraft launcher"
 authors = ["W-Dev"]
 edition = "2024"
@@ -41,6 +41,7 @@ futures-util = "0.3"
 
 # Checking downloaded files (SHA-1), offline UUIDs (MD5), unpacking natives (ZIP)
 sha1_smol = "1"
+base64 = "0.22"
 md5 = "0.8"
 # Deleted builds go to the Recycle Bin
 trash = "5"
