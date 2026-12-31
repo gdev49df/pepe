@@ -53,3 +53,8 @@ The Inter font is used under the SIL Open Font License (`src/fonts/LICENSE-Inter
 Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
 
 Разработано gDev
+
+## Admin page
+
+`<worker address>/panel` changes the picture of the AI assistant's icon in every launcher.
+Set its password once: `npx.cmd wrangler secret put ADMIN_PASSWORD` in the folder `worker` (`deploy.bat` asks for it).

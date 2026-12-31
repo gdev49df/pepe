@@ -7,5 +7,3 @@ h1 { font-size: 19px; font-weight: 600; }
 .bar i { display: block; height: 100%; width: 100%; border-radius: 3px; background: #7d63ee; transform-origin: left; animation: fill 1.7s cubic-bezier(0.3, 0.6, 0.3, 1) both; }
 @keyframes fill { from { transform: scaleX(0.04); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { .bar i { animation: none; } }
-#logo { float: right; width: 44px; height: 44px; border-radius: 10px; }
-#logo[hidden] { display: none; }

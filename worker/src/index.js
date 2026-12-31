@@ -1,6 +1,7 @@
 // ExLauncher: AI Assistant and rooms. The Groq key lives only here, as the secret
 // GROQ_API_KEY, so players never see it and never need one of their own.
 
+import { handlePanel } from "./panel.js";
 import { handleRooms } from "./rooms.js";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -140,11 +141,16 @@ Installed in the current build: ${installed.join("; ") || "nothing"}.
 The player's current setup: ${version ? `Minecraft ${version}, mod loader: ${loader ?? "unknown"}` : "no build selected yet"}${ram ? `, memory: ${ram} MB` : ""}.`;
 }
 
+export { Panel } from "./panel.js";
 export { Lobby, Room } from "./rooms.js";
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/ai-icon" || url.pathname === "/panel" || url.pathname.startsWith("/panel/")) {
+      const ip = `panel:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
+      return handlePanel(request, env, url, () => overLimit(env, ip));
+    }
     if (url.pathname === "/rooms" || url.pathname.startsWith("/rooms/")) {
       // Rooms have their own counter, so that they do not use up the AI questions.
       const ip = `room:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;

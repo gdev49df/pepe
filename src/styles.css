@@ -539,7 +539,8 @@ output.off { opacity: 0.35; }
 .feed-item time { display: block; color: var(--muted); }
 
 /* ---------- Mods target, AI, own logo, small window ---------- */
-img.logo { border-radius: 8px; object-fit: cover; }
+img.ai-icon { width: 24px; height: 24px; border-radius: 7px; object-fit: cover; }
+.ai-title { display: flex; align-items: center; gap: 8px; }
 .target-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; }
 .target { position: relative; min-width: 0; }
 #mods-target { display: flex; align-items: center; gap: 8px; width: auto; max-width: 100%; height: auto; min-height: 36px; padding: 0 12px; border: 1px solid var(--field); border-radius: 10px; background: var(--card); color: #fff; font-size: 13px; font-weight: 700; }
