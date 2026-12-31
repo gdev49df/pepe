@@ -222,5 +222,4 @@ function roomClosed() {
 $("room-leave").addEventListener("click", () => guard(() => leaveRoom()));
 $("room-code").addEventListener("click", () => copyText(room.code, "Код комнаты скопирован."));
 
-// The start window closes when the launcher is ready, also after an error.
-guard(start).finally(() => invoke("splash_done").catch(() => {}));
+guard(start);
