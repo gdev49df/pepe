@@ -189,11 +189,26 @@ for (const button of document.querySelectorAll("[data-close]")) {
 $("header-account").addEventListener("click", () => openTab("accounts"));
 $("win-min").addEventListener("click", () => appWindow.minimize());
 $("win-max").addEventListener("click", () => appWindow.toggleMaximize());
-$("win-close").addEventListener("click", async () => {
+async function quit() {
   // Tell friends that we are offline, but never wait longer than a second.
   await Promise.race([setPresence("offline"), new Promise((done) => setTimeout(done, 1000))]);
   appWindow.close();
+}
+/** An open room would stop with the launcher, so the player is asked first. */
+function askToClose() {
+  if (!room) quit();
+  else if (!$("close-dialog").open) $("close-dialog").showModal();
+}
+$("win-close").addEventListener("click", askToClose);
+$("close-hide").addEventListener("click", () => {
+  $("close-dialog").close();
+  guard(() => invoke("hide_to_tray"));
 });
+$("close-quit").addEventListener("click", () => guard(async () => {
+  $("close-dialog").close();
+  await leaveRoom();
+  await quit();
+}));
 
 const openFolder = (kind, buildId = settings.buildId) => guard(() => invoke("open_folder", { kind, buildId }));
 
@@ -241,7 +256,8 @@ function showAccent() {
 
 /** Asks before something is removed. */
 let confirmAction = null;
-function askConfirm(title, text, button, action) {
+function askConfirm(title, text, button, action, look = "danger") {
+  $("confirm-yes").className = `btn ${look}`;
   $("confirm-title").textContent = title;
   $("confirm-text").textContent = text;
   $("confirm-yes").textContent = button;
@@ -381,7 +397,6 @@ function drawSkins() {
   $("skin-count").textContent = `${skins.length} / ${MAX_SKINS}`;
   const wear = (skin) => {
     store.write(`skin-${settings.username}`, skin);
-    logEvent("обновил скин");
     showCharacter();
     drawSkins();
   };
@@ -468,7 +483,6 @@ $("skin-file").addEventListener("change", () =>
     const skins = store.read("skins", []);
     if (!skins.includes(skin)) store.write("skins", [...skins, skin]);
     store.write(`skin-${settings.username}`, skin);
-    logEvent("обновил скин");
     showCharacter();
     drawSkins();
     toast("Скин загружен.");
@@ -534,9 +548,9 @@ function showBuilds() {
     ...builds.map((item) =>
       el(
         "button",
-        { class: "side-item", "aria-pressed": String(item === build), onclick: () => selectBuild(item.id) },
+        { class: "build-tile", "aria-pressed": String(item === build), title: item.name, onclick: () => selectBuild(item.id) },
         el("strong", {}, item.name),
-        el("span", { class: "hint" }, describeVersion(item)),
+        el("span", { class: "hint" }, `${item.version} · ${LOADER_NAMES[item.loader]}`),
       ),
     ),
   );
@@ -748,7 +762,6 @@ $("build-form").addEventListener("submit", async (event) => {
       await loadBuilds();
     } else {
       const build = await invoke("create_build", { name, version: $("build-version").value, loader: newLoader });
-      logEvent(`создал сборку ${build.name}`);
       selectBuild(build.id);
       await loadBuilds();
       toast(`Сборка ${build.name} готова. Теперь добавьте ${usesMods(build) ? "моды" : "ресурспаки"}.`);
@@ -771,6 +784,10 @@ let playingVersion = ""; // Minecraft version of the running build
 let playedBuild = ""; // the build that was started last
 
 $("play-add-mods").addEventListener("click", () => openTab("mods"));
+$("build-strip").addEventListener("wheel", (event) => {
+  event.preventDefault();
+  $("build-strip").scrollLeft += event.deltaY || event.deltaX;
+}, { passive: false });
 $("open-game-folder").addEventListener("click", () => openFolder("game"));
 
 const LAUNCH_LABELS = { downloading: "Загрузка...", launching: "Запускаю...", playing: "В игре" };
@@ -1133,7 +1150,7 @@ function drawAiHistory() {
   $("ai-chats").replaceChildren(...nodes);
 }
 
-const SUGGESTIONS = ["Собери сборку для выживания с друзьями", "Собери сборку с высоким FPS", "Добавь миникарту в мою сборку", "Как скрафтить варочную стойку?"];
+const SUGGESTIONS = ["Собери сборку для выживания с друзьями", "Собери сборку с высоким FPS", "Игра вылетает, помоги разобраться", "Мод не запускается, что делать?"];
 
 /** Bold, italic and `code` inside one line. */
 function inlineMarkdown(text) {
@@ -1232,7 +1249,7 @@ function drawAiChat() {
       el(
         "div",
         { class: "empty" },
-        el("p", {}, "Спросите что угодно про Minecraft или попросите собрать сборку."),
+        el("p", {}, "Соберу сборку, разберу лог или помогу с ошибкой."),
         el("div", { class: "suggestions" }, ...SUGGESTIONS.map((text) => el("button", { class: "btn", onclick: () => askAi(text) }, text))),
       ),
     );
@@ -1511,9 +1528,9 @@ let clockDifference = 0; // server time minus the time of this computer
 let presenceTimer = null;
 let registering = false;
 
-/** Address and public key: from the settings or from config.js. */
+/** The project of the launcher itself (config.js). Players never enter it. */
 function supabaseProject() {
-  return settings.supabaseUrl && settings.supabaseAnonKey ? [settings.supabaseUrl, settings.supabaseAnonKey] : [SUPABASE_URL, SUPABASE_KEY];
+  return [SUPABASE_URL, SUPABASE_KEY];
 }
 
 /** Waits until the Supabase script from index.html is loaded. */
@@ -1545,12 +1562,12 @@ function dataOf({ data, error }) {
 
 function friendlyDbError(error) {
   const text = error.message || "";
-  if (/fetch|network/i.test(text)) return "Нет связи с Supabase. Проверьте интернет и Project URL.";
+  if (/fetch|network/i.test(text)) return "Нет связи с Supabase. Проверьте интернет.";
   if (/invalid login/i.test(text)) return "Неверный ник или пароль.";
   if (/already registered/i.test(text) || error.code === "user_already_exists") return "Этот ник уже занят.";
-  if (/email not confirmed/i.test(text)) return "Выключите Confirm email в Supabase (Authentication, провайдер Email).";
-  if (/api key|jwt/i.test(text)) return "Supabase не принимает ключ. Проверьте его в настройках.";
-  if (error.code === "PGRST205" || error.code === "42P01") return "В базе нет таблиц. Сначала запустите SQL-скрипт в Supabase.";
+  if (/email not confirmed/i.test(text)) return "Вход временно не работает. Сообщите разработчику лаунчера.";
+  if (/api key|jwt/i.test(text)) return "Сервер друзей недоступен. Обновите лаунчер.";
+  if (error.code === "PGRST205" || error.code === "42P01") return "Сервер друзей ещё не настроен.";
   if (error.code === "42501") return "Это можно делать только с друзьями.";
   if (error.status === 429) return "Слишком много попыток. Подождите несколько минут.";
   return text || "Supabase ответил неизвестной ошибкой.";
@@ -1591,11 +1608,7 @@ function connectFriends() {
 }
 
 async function openFriendsTab() {
-  if (!supabaseProject()[0]) {
-    showFriendsSetup("Чтобы включить друзей и чат, укажите в настройках Project URL и ключ Supabase.", "Открыть настройки", () => openTab("settings"));
-    return;
-  }
-  if (!me) showFriendsSetup("Подключаюсь...", "Открыть настройки", () => openTab("settings"));
+  if (!me) showFriendsSetup("Подключаюсь...", "Попробовать ещё раз", () => openFriendsTab());
   try {
     await connectFriends();
     if (me) {
@@ -1620,6 +1633,9 @@ function showAuthForm(register) {
   $("auth-hint").hidden = !register;
   $("auth-password").autocomplete = register ? "new-password" : "current-password";
   $("auth-error").hidden = true;
+  $("auth-repeat-row").hidden = !register;
+  $("auth-repeat").required = register;
+  $("auth-repeat").value = "";
   if (!$("auth-username").value) $("auth-username").value = settings.username;
   showFriendsView("auth");
 }
@@ -1630,34 +1646,50 @@ function loginEmail(username) {
 }
 
 $("auth-switch").addEventListener("click", () => showAuthForm(!registering));
-$("auth-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const username = $("auth-username").value.trim();
-  const password = $("auth-password").value;
-  $("auth-error").hidden = true;
+$("auth-show").addEventListener("change", () => {
+  for (const id of ["auth-password", "auth-repeat"]) $(id).type = $("auth-show").checked ? "text" : "password";
+});
+
+function showAuthError(error) {
+  $("auth-error").textContent = errorText(error);
+  $("auth-error").hidden = false;
+}
+
+async function signIn(username, password, register) {
   $("auth-submit").disabled = true;
   try {
-    if (!NAME_RULE.test(username)) throw new Error(NAME_HELP);
     const email = loginEmail(username);
     const { user, session } = dataOf(
-      registering
+      register
         ? await db.auth.signUp({ email, password, options: { data: { username } } })
         : await db.auth.signInWithPassword({ email, password }),
     );
     if (!session) throw new Error(friendlyDbError({ message: "email not confirmed" }));
     await startSocial(user.id);
     $("auth-password").value = "";
+    $("auth-repeat").value = "";
     showFriendsView("social");
+    toast(`Вы вошли как ${me.username}.`);
   } catch (error) {
-    $("auth-error").textContent = errorText(error);
-    $("auth-error").hidden = false;
+    showAuthError(error);
   } finally {
     $("auth-submit").disabled = false;
   }
+}
+
+$("auth-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const username = $("auth-username").value.trim();
+  const password = $("auth-password").value;
+  $("auth-error").hidden = true;
+  if (!NAME_RULE.test(username)) return showAuthError(new Error(NAME_HELP));
+  if (!registering) return signIn(username, password, false);
+  if (password !== $("auth-repeat").value) return showAuthError(new Error("Пароли не совпадают."));
+  askConfirm(`Создать аккаунт ${username}?`, "Запомните пароль: восстановить его нельзя.", "Создать", () => signIn(username, password, true), "primary");
 });
 
 $("sign-out").addEventListener("click", () =>
-  guard(async () => {
+  askConfirm(`Выйти из аккаунта ${me.username}?`, "Друзья увидят, что вы не в сети. Чтобы войти снова, понадобится пароль.", "Выйти", async () => {
     await stopSocial();
     await db.auth.signOut({ scope: "local" });
     showAuthForm(false);
@@ -1668,7 +1700,7 @@ $("sign-out").addEventListener("click", () =>
 
 async function startSocial(userId) {
   const profile = dataOf(await db.from("profiles").select("*").eq("id", userId).maybeSingle());
-  if (!profile) throw new Error("Профиль не найден. Запустите SQL-скрипт в Supabase и зарегистрируйтесь заново.");
+  if (!profile) throw new Error("Профиль не найден. Зарегистрируйтесь заново.");
   me = profile;
   $("me-name").textContent = me.username;
   $("my-code").textContent = me.friend_code;
@@ -1716,8 +1748,6 @@ async function stopSocial() {
   watchedIds = "";
   channels = [];
   await db?.removeAllChannels();
-  feed = [];
-  drawFeed();
   drawFriendsNow();
   showBadge();
   showMyStatus();
@@ -1801,7 +1831,6 @@ async function loadPeople() {
   if (channels.length) watchFriends();
   drawPeople();
   loadPictures().catch(() => {});
-  loadFeed().catch(() => {});
 }
 
 /** Loads pictures that are new or have changed. */
@@ -2152,7 +2181,6 @@ $("avatar-file").addEventListener("change", () =>
     dataOf(await db.from("avatars").upsert({ user_id: me.id, image }));
     await setPresence();
     await loadPictures();
-    logEvent("обновил аватарку");
     toast("Аватарка обновлена.");
   }),
 );
@@ -2163,8 +2191,6 @@ $("profile-login").addEventListener("click", () => openTab("friends"));
 // ---------------------------------------------------------------------------
 
 const SETTING_FIELDS = {
-  "set-supabase-url": "supabaseUrl",
-  "set-supabase-key": "supabaseAnonKey",
   "set-java": "javaPath",
   "set-backup": "backupDir",
 };
@@ -2189,21 +2215,24 @@ function showRam() {
 }
 $("ram").addEventListener("input", showRam);
 
+/** The slider ends at 80 % of the computer's memory. */
+async function showRamLimit() {
+  const { totalMb } = await invoke("memory_info", { buildId: settings.buildId });
+  if (!totalMb) return;
+  const max = maxRam(totalMb);
+  $("ram").max = max;
+  $("ram").value = Math.min(settings.ramMb, max);
+  $("ram-hint").textContent = `Можно выбрать до ${max} МБ: это 80% памяти компьютера (${totalMb} МБ).`;
+  showRam();
+}
+const maxRam = (totalMb) => Math.max(1024, Math.floor((totalMb * 8) / 10 / 256) * 256);
+
 function fillSettingsForm() {
   $("ram").value = settings.ramMb;
   showRam();
+  guard(showRamLimit);
   for (const [id, name] of Object.entries(SETTING_FIELDS)) $(id).value = settings[name];
   showSwitches();
-}
-
-/** Secret keys give full access to the database and must never be used here. */
-function isSecretSupabaseKey(key) {
-  if (key.startsWith("sb_secret_")) return true;
-  try {
-    return JSON.parse(atob(key.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).role === "service_role";
-  } catch {
-    return false;
-  }
 }
 
 $("settings-form").addEventListener("submit", (event) => {
@@ -2211,16 +2240,6 @@ $("settings-form").addEventListener("submit", (event) => {
   guard(async () => {
     const changes = { ramMb: Number($("ram").value) };
     for (const [id, name] of Object.entries(SETTING_FIELDS)) changes[name] = $(id).value.trim();
-    if (isSecretSupabaseKey(changes.supabaseAnonKey)) {
-      throw new Error("Это секретный ключ Supabase. Нужен anon или publishable.");
-    }
-    if (changes.supabaseUrl) {
-      const url = URL.canParse(changes.supabaseUrl) ? new URL(changes.supabaseUrl) : null;
-      if (url?.protocol !== "https:" || !url.hostname.endsWith(".supabase.co")) {
-        throw new Error("Адрес должен быть вида https://your-project.supabase.co");
-      }
-      changes.supabaseUrl = url.origin;
-    }
     const saved = await saveSettings(changes);
     for (const name of Object.values(SETTING_FIELDS)) settings[name] = saved[name];
     fillSettingsForm();
@@ -2252,6 +2271,7 @@ async function start() {
     .catch(() => {}); // without internet the built-in character stays
   drawAiChat();
   openTab("play");
+  drawHomeFriends();
 
   await Promise.all([
     listen("launch-status", (event) => showLaunchStatus(event.payload)),
@@ -2260,6 +2280,7 @@ async function start() {
     listen("game-state", (event) => gameStateChanged(event.payload)),
     listen("room-players", (event) => roomPlayers(event.payload)),
     listen("room-closed", () => roomClosed()),
+    listen("close-asked", () => askToClose()),
   ]);
   showLaunchStatus(await invoke("get_launch_status"));
 
@@ -2267,7 +2288,7 @@ async function start() {
   loadVersions().catch(() => {}); // the new build window tries again if this fails
 
   // Go online in the background if the player was logged in before.
-  if (supabaseProject()[0]) connectFriends().catch(() => {});
+  connectFriends().catch(() => {});
 }
 
 // rooms.js calls start() after everything is loaded.

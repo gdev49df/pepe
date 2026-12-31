@@ -16,8 +16,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # App window and "open folder / open link" support
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
 
 # Reading and writing JSON
 serde = { version = "1", features = ["derive"] }

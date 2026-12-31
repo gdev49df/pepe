@@ -6,17 +6,12 @@
 // Logo
 // ---------------------------------------------------------------------------
 
-function logoSvg(name) {
+function logoSvg() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 32 32");
-  for (const [shade, d] of (LOGOS[name] ?? LOGOS.block)[1]) {
+  for (const [shade, d] of LOGO) {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    // A shade is a class that follows the accent colour, or a fixed colour of its own.
-    if (shade.startsWith("#")) {
-      path.setAttribute("fill", shade);
-      path.setAttribute("stroke", shade);
-      path.setAttribute("stroke-width", "0.06");
-    } else path.setAttribute("class", shade);
+    path.setAttribute("class", shade);
     path.setAttribute("fill-rule", "evenodd");
     path.setAttribute("d", d);
     svg.append(path);
@@ -25,23 +20,16 @@ function logoSvg(name) {
 }
 
 function showLogo() {
-  const chosen = LOGOS[store.read("logo", "")] ? store.read("logo", "") : "block";
-  const mark = logoSvg(chosen);
+  const mark = logoSvg();
   mark.classList.add("logo");
   document.querySelector(".brand .logo").replaceWith(mark);
-  $("logos").replaceChildren(
-    ...Object.entries(LOGOS).map(([key, [name]]) =>
-      el("button", { type: "button", title: name, "aria-label": name, "aria-pressed": String(key === chosen), onclick: () => (store.write("logo", key), showLogo()) }, logoSvg(key)),
-    ),
-  );
 }
 
 /** The logo as a loaded picture, for the player card. */
 async function logoPicture() {
   const picture = new Image();
   {
-    const chosen = LOGOS[store.read("logo", "")] ? store.read("logo", "") : "block";
-    const mark = logoSvg(chosen);
+    const mark = logoSvg();
     mark.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     mark.setAttribute("width", "256");
     mark.setAttribute("height", "256");
@@ -401,7 +389,7 @@ async function analyzeCrash(buildId, log) {
     if (fix.kind === "memory") {
       const memory = await invoke("memory_info", { buildId });
       const now = settings.autoRam ? memory.autoMb : settings.ramMb;
-      await saveSettings({ autoRam: false, ramMb: Math.min(8192, now + 1024) });
+      await saveSettings({ autoRam: false, ramMb: Math.min(maxRam(memory.totalMb), now + 1024) });
     }
     $("crash").close();
     await loadBuilds();

@@ -16,6 +16,9 @@ mod modrinth;
 mod rooms;
 mod tools;
 
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, WindowEvent};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -114,7 +117,7 @@ impl Settings {
         if self.accounts.is_empty() {
             self.accounts.push(self.username.clone());
         }
-        self.ram_mb = self.ram_mb.clamp(minecraft::MIN_RAM_MB, minecraft::MAX_RAM_MB);
+        self.ram_mb = self.ram_mb.clamp(minecraft::MIN_RAM_MB, minecraft::max_ram(tools::memory().1));
         self
     }
 }
@@ -269,15 +272,73 @@ async fn get_steve_skin(state: State<'_, AppState>) -> Result<String, String> {
 
 const INTERFACE_SCALE: f64 = 0.85;
 
+const TRAY_ID: &str = "tray";
+
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_visible(false);
+    }
+}
+
+/// The icon next to the clock. It is only visible while the window is hidden.
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Открыть ExLauncher", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Выйти (комната закроется)", true, None::<&str>)?;
+    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
+        .tooltip("ExLauncher: комната открыта")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => show_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?.set_visible(false)
+}
+
+#[tauri::command]
+fn hide_to_tray(app: AppHandle) -> Result<(), String> {
+    let window = app.get_webview_window("main").ok_or("Нет окна лаунчера.")?;
+    let tray = app.tray_by_id(TRAY_ID).ok_or("Не получилось создать значок возле часов.")?;
+    tray.set_visible(true).map_err(|e| e.to_string())?;
+    window.hide().map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // A second start only brings the hidden window back.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_opener::init())
+        .on_window_event(|window, event| {
+            // Alt+F4 and the taskbar must not silently close an open room.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let open = window.state::<AppState>().room.lock().is_ok_and(|room| room.is_some());
+                if open {
+                    api.prevent_close();
+                    let _ = window.emit("close-asked", ());
+                }
+            }
+        })
         .setup(|app| {
             // The whole interface is drawn a little smaller than its styles say.
             if let Some(main) = app.get_webview_window("main") {
                 let _ = main.set_zoom(INTERFACE_SCALE);
             }
+            build_tray(app.handle())?;
             // The old folder name stays, so that nobody loses builds and worlds.
             let app_folder = app.path().data_dir()?.join("PepeLauncher");
             std::fs::create_dir_all(&app_folder)?;
@@ -305,6 +366,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            hide_to_tray,
             save_settings,
             open_folder,
             open_link,
@@ -378,7 +440,8 @@ mod tests {
         assert_eq!(broken.cleaned().accounts, ["Player"]);
         let double = Settings { username: "steve".into(), accounts: vec!["Steve".into(), "STEVE".into()], ..Settings::default() };
         assert_eq!(double.cleaned().username, "Steve");
-        assert_eq!(loaded.ram_mb, 8192);
+        assert_eq!(loaded.ram_mb, minecraft::max_ram(tools::memory().1));
+        assert_eq!(minecraft::max_ram(16_000), 12_800);
         assert_eq!(loaded.supabase_url, "https://abc.supabase.co");
 
         std::fs::write(&file, "{ damaged").unwrap();

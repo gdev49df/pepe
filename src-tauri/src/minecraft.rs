@@ -28,7 +28,17 @@ use crate::{AppState, network_error};
 /// The launcher offers every release from this one to the newest.
 const OLDEST_VERSION: &str = "1.16.5";
 pub const MIN_RAM_MB: u32 = 1024;
+/// The most the launcher picks by itself.
 pub const MAX_RAM_MB: u32 = 8192;
+
+/// The most a player may choose: 80 % of the computer's memory.
+pub fn max_ram(total_mb: u64) -> u32 {
+    if total_mb == 0 {
+        return MAX_RAM_MB; // the size is unknown
+    }
+    let limit = total_mb * 8 / 10 / 256 * 256;
+    u32::try_from(limit).unwrap_or(u32::MAX).max(MIN_RAM_MB)
+}
 
 const VERSION_LIST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 const JAVA_LIST_URL: &str = "https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
@@ -740,7 +750,7 @@ fn build_arguments(
         ("classpath", classpath.join(PATH_SEPARATOR)),
     ];
 
-    let ram = options.ram_mb.clamp(MIN_RAM_MB, MAX_RAM_MB);
+    let ram = options.ram_mb.clamp(MIN_RAM_MB, max_ram(crate::tools::memory().1));
     let mut arguments: Vec<String> = [
         format!("-Xmx{ram}M"),
         "-Xms1024M".into(),

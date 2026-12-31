@@ -118,6 +118,10 @@
                 <div id="version-list" class="version-list"></div>
               </div>
             </div>
+            <div id="build-strip" class="build-strip">
+              <button class="build-tile create new-build">+ Создать сборку</button>
+              <div id="side-builds"></div>
+            </div>
           </div>
         </section>
 
@@ -226,23 +230,26 @@
             <p id="room-help" class="hint"></p>
             <div class="settings-actions"><button id="room-leave" class="btn danger"></button></div>
           </div>
-          <form id="room-create" class="setting">
-            <h2>Создать комнату</h2>
-            <p id="room-lan" class="hint"></p>
-            <label for="room-name">Название</label>
-            <input id="room-name" type="text" maxlength="32" autocomplete="off" />
-            <label for="room-port">Порт мира (определяется сам)</label>
-            <input id="room-port" type="number" min="1024" max="65535" />
-            <label class="check"><input id="room-public" type="checkbox" /> Находить по названию (без этого только по коду)</label>
-            <button id="room-create-button" class="btn primary">Создать комнату</button>
-          </form>
-          <form id="room-join" class="setting">
-            <h2>Войти в комнату</h2>
-            <label for="room-query">Код или название</label>
-            <input id="room-query" type="text" maxlength="32" autocomplete="off" spellcheck="false" />
-            <button id="room-join-button" class="btn primary">Войти</button>
-          </form>
-          <p class="hint">Открытый для сети мир проверяет аккаунты Minecraft: с ником без лицензии игра не пустит гостя. Код комнаты давайте только друзьям.</p>
+          <div class="room-grid">
+            <form id="room-create" class="setting">
+              <h2>Создать комнату</h2>
+              <p class="room-state"><i id="room-lan-dot" class="dot"></i><span id="room-lan"></span></p>
+              <label for="room-name">Название</label>
+              <input id="room-name" type="text" maxlength="32" autocomplete="off" />
+              <label class="check"><input id="room-public" type="checkbox" /> Находить по названию</label>
+              <label class="check"><input id="room-auto" type="checkbox" /> Создавать самой, когда мир открыт</label>
+              <details><summary class="hint">Указать порт вручную</summary><input id="room-port" type="number" min="1024" max="65535" aria-label="Порт мира" /></details>
+              <button id="room-create-button" class="btn primary">Создать комнату</button>
+            </form>
+            <form id="room-join" class="setting">
+              <h2>Войти в комнату</h2>
+              <label for="room-query">Код или название</label>
+              <input id="room-query" type="text" maxlength="32" autocomplete="off" spellcheck="false" />
+              <button id="room-join-button" class="btn primary">Войти</button>
+              <div id="room-recent" class="room-recent"></div>
+            </form>
+          </div>
+          <p class="hint">Закрываете лаунчер с открытой комнатой — можно свернуть его к часам, и комната продолжит работать. Мир, открытый для сети, проверяет аккаунты Minecraft: гостя без лицензии игра не пустит.</p>
         </section>
 
         <!-- ============ FRIENDS ============ -->
@@ -259,6 +266,11 @@
             <input id="auth-username" type="text" maxlength="16" autocomplete="username" spellcheck="false" required />
             <label for="auth-password">Пароль</label>
             <input id="auth-password" type="password" minlength="8" maxlength="72" autocomplete="current-password" required />
+            <div id="auth-repeat-row" class="auth-repeat" hidden>
+              <label for="auth-repeat">Повторите пароль</label>
+              <input id="auth-repeat" type="password" minlength="8" maxlength="72" autocomplete="new-password" />
+            </div>
+            <label class="check"><input id="auth-show" type="checkbox" /> Показать пароль</label>
             <p id="auth-error" class="error" role="alert" hidden></p>
             <button id="auth-submit" class="btn primary" type="submit">Войти</button>
             <button id="auth-switch" class="link" type="button"></button>
@@ -300,7 +312,7 @@
             <div id="ai-messages" class="messages" role="log"></div>
             <form id="ai-form" class="composer">
               <button id="ai-log" type="button" class="btn" title="Отправить ИИ последний лог Minecraft">Разобрать лог</button>
-              <textarea id="ai-input" rows="1" maxlength="8000" placeholder="Крафты, редстоун, моды, FPS" aria-label="Вопрос для ИИ"></textarea>
+              <textarea id="ai-input" rows="1" maxlength="8000" placeholder="Сборка, лог или ошибка" aria-label="Вопрос для ИИ"></textarea>
               <button id="ai-send" class="btn primary icon" aria-label="Отправить"><svg><use href="#i-up" /></svg></button>
             </form>
             <p id="ai-left" class="ai-left"></p>
@@ -318,7 +330,7 @@
             </div>
             <div class="setting">
               <div class="setting-head"><label for="ram">Память для игры</label><output id="ram-value" for="ram"></output></div>
-              <p class="hint">4096 МБ хватает большинству сборок. Больше нужно, если модов много.</p>
+              <p id="ram-hint" class="hint">4096 МБ хватает большинству сборок.</p>
               <input id="ram" class="ram" type="range" min="1024" max="8192" step="256" />
             </div>
             <div class="setting">
@@ -348,10 +360,6 @@
               <div><strong id="stars-label">Падающие звёзды</strong></div>
               <button type="button" id="stars-switch" class="switch" role="switch" aria-labelledby="stars-label"><i></i></button>
             </div>
-            <div class="setting row">
-              <div><strong>Логотип</strong></div>
-              <div id="logos" class="logos" role="group" aria-label="Логотип"></div>
-            </div>
             <div class="setting">
               <label for="theme-background">Фон</label>
               <select id="theme-background"><option value="stars">Звёзды</option><option value="solid">Однотонный</option><option value="file">Своя картинка или видео</option></select>
@@ -371,16 +379,8 @@
               <div><strong id="share-label">Показывать, где я играю</strong><p class="hint">Друзья видят сервер и вашу комнату</p></div>
               <button type="button" id="share-activity" class="switch" role="switch" aria-labelledby="share-label"><i></i></button>
             </div>
-            <div hidden class="setting">
-              <label for="set-supabase-url">Supabase Project URL</label>
-              <input id="set-supabase-url" type="url" autocomplete="off" placeholder="https://your-project.supabase.co" />
-              <label for="set-supabase-key">Ключ Supabase: anon или publishable</label>
-              <input id="set-supabase-key" type="password" autocomplete="off" />
-              <p class="hint">Оба значения есть в настройках проекта Supabase. Ключ service_role или secret сюда вставлять нельзя. <button type="button" class="link" data-link="https://supabase.com/dashboard">Открыть Supabase</button></p>
-            </div>
             <div class="settings-actions"><button class="btn primary">Сохранить</button></div>
           </form>
-          <footer>Разработано gDev</footer>
           <p class="hint version">ExLauncher 2.0.0</p>
         </section>
       </main>
@@ -388,9 +388,8 @@
       <!-- ============ RIGHT PANELS ============ -->
       <aside class="side" data-for="play">
         <div class="panel side-fill">
-          <h2><svg><use href="#i-builds" /></svg>Сборки</h2>
-          <div id="side-builds" class="side-list"></div>
-          <button class="dashed new-build">+ Создать сборку</button>
+          <h2><svg><use href="#i-friends" /></svg>Друзья <span id="home-online" class="count"></span></h2>
+          <div id="home-friends" class="side-list"></div>
         </div>
       </aside>
 
@@ -424,7 +423,6 @@
           <p class="hint">Друг вводит этот код в поле «Добавить друга», и вам приходит заявка.</p>
         </div>
         <div class="panel now"><h2>Сейчас играют</h2><div id="friends-now" class="now-list"></div></div>
-        <div class="panel feed"><h2>Лента</h2><div id="friends-feed" class="now-list"></div></div>
         <div class="panel"><p class="hint">Вы вошли как <strong id="me-name"></strong></p><button id="sign-out" class="link">Выйти</button></div>
       </aside>
     </div>
@@ -466,6 +464,16 @@
           <button id="account-save" class="btn primary"></button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="close-dialog">
+      <h2>Комната ещё открыта</h2>
+      <p class="hint">Если закрыть лаунчер совсем, друзья отключатся. Свёрнутый лаунчер остаётся значком возле часов.</p>
+      <div class="dialog-actions">
+        <button class="btn" data-close>Отмена</button>
+        <button id="close-quit" class="btn danger">Закрыть совсем</button>
+        <button id="close-hide" class="btn primary">Свернуть к часам</button>
+      </div>
     </dialog>
 
     <dialog id="confirm-dialog">
