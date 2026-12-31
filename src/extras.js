@@ -9,9 +9,14 @@
 function logoSvg(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 32 32");
-  for (const [shade, d] of (LOGOS[name] ?? LOGOS.crown)[1]) {
+  for (const [shade, d] of (LOGOS[name] ?? LOGOS.block)[1]) {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("class", shade);
+    // A shade is a class that follows the accent colour, or a fixed colour of its own.
+    if (shade.startsWith("#")) {
+      path.setAttribute("fill", shade);
+      path.setAttribute("stroke", shade);
+      path.setAttribute("stroke-width", "0.06");
+    } else path.setAttribute("class", shade);
     path.setAttribute("fill-rule", "evenodd");
     path.setAttribute("d", d);
     svg.append(path);
@@ -20,7 +25,7 @@ function logoSvg(name) {
 }
 
 function showLogo() {
-  const chosen = LOGOS[store.read("logo", "")] ? store.read("logo", "") : "crown";
+  const chosen = LOGOS[store.read("logo", "")] ? store.read("logo", "") : "block";
   const mark = logoSvg(chosen);
   mark.classList.add("logo");
   document.querySelector(".brand .logo").replaceWith(mark);
@@ -200,7 +205,15 @@ $("share-card").addEventListener("click", () =>
       paint.fillStyle = color;
       paint.fillText(text, x, y, 820);
     };
-    write("ExLauncher", 48, 70, 30);
+    const mark = logoSvg("block");
+    mark.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    mark.setAttribute("width", "64");
+    mark.setAttribute("height", "64");
+    const picture = new Image();
+    picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(mark))}`;
+    await picture.decode();
+    paint.drawImage(picture, 42, 30);
+    write("ExLauncher", 118, 74, 34);
     write(settings.username, 48, 160, 64);
     [["Время в игре", hours(all.seconds)], ["Запусков", String(all.launches)], ["Сборок", String(builds.length)]].forEach(([label, value], i) => {
       write(value, 48 + i * 280, 270, 48);

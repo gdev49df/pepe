@@ -492,7 +492,7 @@ body.has-wallpaper #sky { display: none; }
 .logo .f3, .logos .f3 { fill: var(--acc); }
 .logo .f4, .logos .f4 { fill: color-mix(in srgb, var(--acc) 75%, #000); }
 .logo .f5, .logos .f5 { fill: color-mix(in srgb, var(--acc) 55%, #000); }
-.logo path, .logos path { stroke: none; }
+.logo path[class], .logos path[class] { stroke: none; }
 .logos { display: flex; gap: 6px; }
 .logos button { width: 40px; height: 40px; padding: 5px; border: 1px solid var(--field); border-radius: 10px; }
 .logos button[aria-pressed="true"] { border-color: var(--acc); background: var(--raised); }
