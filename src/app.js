@@ -199,7 +199,7 @@ const openFolder = (kind, buildId = settings.buildId) => guard(() => invoke("ope
 
 /** Quiet stars that stand still and bright ones that fall. */
 function drawSky() {
-  const on = store.read("stars", true);
+  const on = store.read("stars", false);
   $("stars-switch").setAttribute("aria-checked", String(on));
   const star = (size, left, top, opacity) => {
     const node = el("i");
@@ -218,7 +218,7 @@ function drawSky() {
   $("sky").replaceChildren(...(on ? [...still, ...falling] : []));
 }
 $("stars-switch").addEventListener("click", () => {
-  store.write("stars", !store.read("stars", true));
+  store.write("stars", !store.read("stars", false));
   drawSky();
 });
 
