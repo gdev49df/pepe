@@ -16,8 +16,8 @@ use crate::builds;
 use crate::minecraft::{self, Download};
 use crate::{AppState, network_error};
 
-const API: &str = "https://api.modrinth.com/v2";
-const FILE_SERVER: &str = "https://cdn.modrinth.com/";
+pub const API: &str = "https://api.modrinth.com/v2";
+pub const FILE_SERVER: &str = "https://cdn.modrinth.com/";
 const PAGE_SIZE: u32 = 20;
 /// Remembers which file belongs to which Modrinth project.
 const LIST_FILE: &str = "installed-content.json";
@@ -189,7 +189,7 @@ async fn get_json<T: DeserializeOwned>(
         .map_err(|_| "Modrinth прислал непонятный ответ.".into())
 }
 
-fn check_id(id: &str) -> Result<(), String> {
+pub fn check_id(id: &str) -> Result<(), String> {
     if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric()) {
         Ok(())
     } else {
@@ -198,7 +198,7 @@ fn check_id(id: &str) -> Result<(), String> {
 }
 
 /// Makes sure that a file name cannot point to another folder.
-fn check_file_name(name: &str, extension: &str) -> Result<(), String> {
+pub fn check_file_name(name: &str, extension: &str) -> Result<(), String> {
     let bad = name.starts_with('.')
         || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
         || name.chars().any(char::is_control)
@@ -212,8 +212,49 @@ fn read_list(instance: &Path) -> InstalledList {
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default();
-    installed.retain(|_, item| installed_path(instance, item).is_ok_and(|path| path.is_file()));
+    // A switched off mod (.jar.disabled) is still installed.
+    installed.retain(|_, item| {
+        installed_path(instance, item).is_ok_and(|path| path.is_file() || disabled(&path).is_file())
+    });
     installed
+}
+
+fn disabled(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".disabled");
+    PathBuf::from(name)
+}
+
+/// Installs a mod by its short name. Returns the new project ids and names.
+pub async fn install_by_slug(
+    client: &Client,
+    instance: &Path,
+    build: &builds::Build,
+    slug: &str,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    if slug.is_empty() || slug.len() > 64 || !slug.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("Это не проект Modrinth.".into());
+    }
+    let project: serde_json::Value = get_json(client, &format!("/project/{slug}"), &[]).await?;
+    let id = project["id"].as_str().ok_or("Modrinth прислал непонятный ответ.")?;
+    let before = read_list(instance);
+    if before.contains_key(id) {
+        return Ok((vec![], vec![]));
+    }
+    let result = install(client, instance, id, &build.version, &build.loader).await?;
+    let added = read_list(instance).into_keys().filter(|key| !before.contains_key(key)).collect();
+    Ok((added, result.installed))
+}
+
+/// Removes an installed mod and returns its name.
+pub fn uninstall(instance: &Path, project_id: &str) -> Result<Option<String>, String> {
+    let mut installed = read_list(instance);
+    let Some(item) = installed.remove(project_id) else { return Ok(None) };
+    let path = installed_path(instance, &item)?;
+    delete_file(&path)?;
+    delete_file(&disabled(&path))?;
+    write_list(instance, &installed)?;
+    Ok(Some(item.title))
 }
 
 fn write_list(instance: &Path, installed: &InstalledList) -> Result<(), String> {
@@ -362,6 +403,7 @@ pub async fn install_mod(
     let _one_at_a_time = state.mod_lock.lock().await;
     let build = builds::load(&state.game_root, &build_id)?;
     let instance = builds::folder(&state.game_root, &build_id)?;
+    crate::tools::auto_backup(&state, &build_id, "mods").await?;
     install(&state.client, &instance, &project_id, &build.version, &build.loader).await
 }
 
@@ -474,11 +516,9 @@ pub async fn remove_mod(
 ) -> Result<(), String> {
     let _one_at_a_time = state.mod_lock.lock().await;
     let instance = builds::folder(&state.game_root, &build_id)?;
-    let mut installed = read_list(&instance);
-    let item = installed.get(&project_id).ok_or("Этот мод не установлен.")?;
-    delete_file(&installed_path(&instance, item)?)?;
-    installed.remove(&project_id);
-    write_list(&instance, &installed)
+    crate::tools::auto_backup(&state, &build_id, "mods").await?;
+    uninstall(&instance, &project_id)?.ok_or("Этот мод не установлен.")?;
+    Ok(())
 }
 
 #[tauri::command]

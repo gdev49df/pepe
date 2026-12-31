@@ -1,5 +1,7 @@
-// Exclusive Launcher: AI Assistant. The Groq key lives only here, as the secret
+// ExLauncher: AI Assistant and rooms. The Groq key lives only here, as the secret
 // GROQ_API_KEY, so players never see it and never need one of their own.
+
+import { handleRooms } from "./rooms.js";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const DEFAULT_MODEL = "openai/gpt-oss-120b"; // the variable MODEL overrides it
@@ -9,7 +11,7 @@ const MAX_CHAT = 14_000; // characters of the whole chat, the newest first
 const MAX_MESSAGES = 12;
 const PER_MINUTE = 10; // used only if the LIMITER binding is missing
 
-const RULES = `You are the AI assistant inside Exclusive Launcher, a Minecraft: Java Edition launcher.
+const RULES = `You are the AI assistant inside ExLauncher, a Minecraft: Java Edition launcher.
 You are a friendly and knowledgeable Minecraft expert. You help with crafting recipes, redstone, game mechanics, mod compatibility, crash log analysis and FPS optimization.
 
 Rules:
@@ -138,9 +140,17 @@ Installed in the current build: ${installed.join("; ") || "nothing"}.
 The player's current setup: ${version ? `Minecraft ${version}, mod loader: ${loader ?? "unknown"}` : "no build selected yet"}${ram ? `, memory: ${ram} MB` : ""}.`;
 }
 
+export { Lobby, Room } from "./rooms.js";
+
 export default {
   async fetch(request, env) {
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/chat") {
+    const url = new URL(request.url);
+    if (url.pathname === "/rooms" || url.pathname.startsWith("/rooms/")) {
+      // Rooms have their own counter, so that they do not use up the AI questions.
+      const ip = `room:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
+      return handleRooms(request, env, url, () => overLimit(env, ip));
+    }
+    if (request.method !== "POST" || url.pathname !== "/chat") {
       return json({ error: "not_found" }, 404);
     }
     if (!env.GROQ_API_KEY) return json({ error: "no_key" }, 503);

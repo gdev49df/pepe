@@ -120,7 +120,7 @@ fn free_id(root: &Path, name: &str) -> String {
         .unwrap_or_else(|| slug.to_string())
 }
 
-fn create(root: &Path, name: &str, version: &str, loader: &str) -> Result<Build, String> {
+pub fn create(root: &Path, name: &str, version: &str, loader: &str) -> Result<Build, String> {
     let name = check_name(name)?;
     minecraft::check_version(version)?;
     check_loader(loader)?;
@@ -135,8 +135,35 @@ fn create(root: &Path, name: &str, version: &str, loader: &str) -> Result<Build,
     Ok(build)
 }
 
+/// A copy of a build with its mods, worlds and settings.
+pub fn duplicate(root: &Path, id: &str) -> Result<Build, String> {
+    let old = load(root, id)?;
+    let name: String = format!("{} (копия)", old.name).chars().take(MAX_NAME).collect();
+    let copy = create(root, &name, &old.version, &old.loader)?;
+    let (from, to) = (folder(root, id)?, folder(root, &copy.id)?);
+    for part in ["mods", "resourcepacks", "shaderpacks", "config", "saves", "options.txt", "servers.dat", "installed-content.json"] {
+        copy_tree(&from.join(part), &to.join(part)).map_err(minecraft::disk_error)?;
+    }
+    Ok(copy)
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    if from.is_dir() {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            if !entry.file_type()?.is_symlink() {
+                copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+            }
+        }
+    } else if from.is_file() {
+        std::fs::copy(from, to)?;
+    }
+    Ok(())
+}
+
 /// All builds, the newest first.
-fn list(root: &Path) -> Vec<Build> {
+pub fn list(root: &Path) -> Vec<Build> {
     let mut builds: Vec<Build> = std::fs::read_dir(root.join("builds"))
         .into_iter()
         .flatten()

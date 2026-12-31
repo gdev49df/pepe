@@ -1,7 +1,7 @@
 [package]
 name = "pepe-launcher"
-version = "1.5.0"
-description = "Exclusive Launcher - a modern Minecraft launcher"
+version = "2.0.0"
+description = "ExLauncher - a modern Minecraft launcher"
 authors = ["W-Dev"]
 edition = "2024"
 
@@ -36,8 +36,12 @@ reqwest = { version = "0.13", default-features = false, features = [
 ] }
 
 # Background work: parallel downloads and running the game process
-tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
 futures-util = "0.3"
+# Rooms: the game connection goes through a WebSocket to the room server
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
+# Free memory of the computer for the automatic memory setting
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 # Checking downloaded files (SHA-1), offline UUIDs (MD5), unpacking natives (ZIP)
 sha1_smol = "1"

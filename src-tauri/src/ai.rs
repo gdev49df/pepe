@@ -1,4 +1,4 @@
-//! The AI assistant: sends the chat to the Exclusive Launcher worker on Cloudflare.
+//! The AI assistant: sends the chat to the ExLauncher worker on Cloudflare.
 //! The Groq API key is stored only in that worker (see the "worker" folder).
 
 use serde::{Deserialize, Serialize};

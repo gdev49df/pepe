@@ -325,6 +325,25 @@ async fn download_all(
     Ok(())
 }
 
+/// Deletes files whose content does not match the checksum, so that they are
+/// downloaded again.
+async fn remove_damaged(items: Vec<Download>, progress: ProgressFn<'_>) -> Result<Vec<Download>, String> {
+    progress(Progress { percent: 0.0, file: "Чиним: проверяю файлы игры".into(), downloaded_bytes: 0, total_bytes: 0 });
+    tokio::task::spawn_blocking(move || {
+        for item in &items {
+            let Some(expected) = &item.sha1 else { continue };
+            if let Ok(bytes) = std::fs::read(&item.path)
+                && !sha1_smol::Sha1::from(&bytes).digest().to_string().eq_ignore_ascii_case(expected)
+            {
+                let _ = std::fs::remove_file(&item.path);
+            }
+        }
+        items
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 pub async fn fetch_json(client: &Client, url: &str) -> Result<Value, String> {
     let mut problem = String::new();
     for attempt in 0..3u64 {
@@ -656,6 +675,8 @@ pub struct LaunchOptions {
     pub java_path: String,
     /// The folder of the build: worlds, mods and options.
     pub folder: PathBuf,
+    /// "Repair": every file is compared with its checksum.
+    pub verify: bool,
 }
 
 #[derive(Debug)]
@@ -713,7 +734,7 @@ fn build_arguments(
         ("assets_index_name", needed(version, "/assetIndex/id")?.to_string()),
         ("natives_directory", show(version_folder.join("natives"))),
         ("library_directory", show(root.join("libraries"))),
-        ("launcher_name", "ExclusiveLauncher".into()),
+        ("launcher_name", "ExLauncher".into()),
         ("launcher_version", env!("CARGO_PKG_VERSION").into()),
         ("classpath_separator", PATH_SEPARATOR.into()),
         ("classpath", classpath.join(PATH_SEPARATOR)),
@@ -822,6 +843,9 @@ pub async fn prepare(
         None => None,
     };
     downloads.extend(collect_assets(client, root, &version).await?);
+    if options.verify {
+        downloads = remove_damaged(downloads, progress).await?;
+    }
     download_all(client, downloads, progress).await?;
 
     if let Some((marker, java_version)) = java.marker {
@@ -860,6 +884,70 @@ pub async fn prepare(
         log_config.as_deref(),
     )?;
     Ok(LaunchPlan { program: java.program, arguments, folder })
+}
+
+// ---------------------------------------------------------------------------
+// What the player is doing, read from the game log
+// ---------------------------------------------------------------------------
+
+/// Sent as the event "game-state".
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameState {
+    /// "menu", "single" or "server"
+    pub kind: String,
+    pub server: String,
+    /// Set when the world is open to the local network.
+    pub lan_port: u16,
+    #[serde(skip)]
+    read: usize,
+}
+
+impl GameState {
+    /// Reads the new lines of the log. True if something changed.
+    pub fn update(&mut self, log: &[u8]) -> bool {
+        if log.len() < self.read {
+            self.read = 0;
+        }
+        // Only complete lines are read.
+        let end = log[self.read..].iter().rposition(|b| *b == b'\n').map_or(self.read, |i| self.read + i + 1);
+        let before = (self.kind.clone(), self.server.clone(), self.lan_port);
+        for line in String::from_utf8_lossy(&log[self.read..end]).lines() {
+            self.line(line);
+        }
+        self.read = end;
+        before != (self.kind.clone(), self.server.clone(), self.lan_port)
+    }
+
+    fn line(&mut self, line: &str) {
+        // Chat messages could imitate the lines of the game.
+        let chat = line.contains("[CHAT]");
+        let port_after = |start: &str| {
+            line.split_once(start)
+                .and_then(|(_, rest)| rest.trim_start_matches('[').split(|c: char| !c.is_ascii_digit()).next())
+                .and_then(|p| p.parse::<u16>().ok())
+        };
+        if let Some(port) = port_after("Started serving on ") {
+            if !chat {
+                self.lan_port = port;
+            }
+        } else if chat {
+        } else if line.contains("Starting integrated minecraft server") {
+            (self.kind, self.server) = ("single".into(), String::new());
+            self.lan_port = 0;
+        } else if let Some((_, rest)) = line.split_once("]: Connecting to ") {
+            let mut parts = rest.split(", ");
+            if let (Some(host), Some(port)) = (parts.next(), parts.next()) {
+                let port = port.trim();
+                self.server = if port == "25565" { host.to_string() } else { format!("{host}:{port}") };
+                self.kind = "server".into();
+                self.lan_port = 0;
+            }
+        } else if line.contains("Stopping singleplayer server") || line.contains("Stopping server") {
+            (self.kind, self.server) = ("menu".into(), String::new());
+            self.lan_port = 0;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1046,15 +1134,101 @@ pub async fn launch_game(
     result
 }
 
-async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<(), String> {
+/// Checks every file of a build and downloads the damaged ones again.
+/// Returns what was fixed.
+#[tauri::command]
+pub async fn repair_build(app: AppHandle, state: State<'_, AppState>, build_id: String) -> Result<Vec<String>, String> {
+    let _one = state.mod_lock.lock().await;
+    let build = builds::load(&state.game_root, &build_id)?;
+    {
+        let mut launch = state.launch.lock().unwrap_or_else(|e| e.into_inner());
+        if launch.state != "idle" {
+            return Err("Сначала закройте Minecraft.".into());
+        }
+        launch.state = "downloading".into();
+        launch.build_id = build.id.clone();
+    }
+    set_status(&app, &build, "downloading", &format!("Чиним: {}", build.name));
+    let result = repair(&app, &state, &build).await;
+    set_status(&app, &build, "idle", "");
+    result
+}
+
+async fn repair(app: &AppHandle, state: &AppState, build: &Build) -> Result<Vec<String>, String> {
+    let folder = builds::folder(&state.game_root, &build.id)?;
+    crate::tools::auto_backup(state, &build.id, "repair").await?;
+    let mut fixed = Vec::new();
+
+    // Broken and doubled mods.
+    let mut seen: std::collections::HashMap<String, String> = Default::default();
+    let mut jars: Vec<PathBuf> = std::fs::read_dir(folder.join("mods"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "jar"))
+        .collect();
+    jars.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
+    for path in jars {
+        let info = crate::tools::read_jar(&path);
+        if info.broken {
+            crate::tools::switch_mod(&folder, &info.file, false)?;
+            fixed.push(format!("Отключён повреждённый файл {}", info.file));
+        } else if !info.id.is_empty() {
+            if seen.contains_key(&info.id) {
+                crate::tools::switch_mod(&folder, &info.file, false)?;
+                fixed.push(format!("Отключён дубль {}", info.file));
+            } else {
+                seen.insert(info.id, info.file);
+            }
+        }
+    }
+
+    // Unpacked libraries, version description and the Java mark are made again.
+    let version_folder = state.game_root.join("versions").join(&build.version);
+    let _ = std::fs::remove_dir_all(version_folder.join("natives"));
+    for entry in std::fs::read_dir(state.game_root.join("runtime")).into_iter().flatten().flatten() {
+        let _ = std::fs::remove_file(entry.path().join("launcher-complete.txt"));
+    }
     let settings = state.settings();
     let options = LaunchOptions {
         username: settings.username,
         loader: build.loader.clone(),
         version: build.version.clone(),
-        folder: builds::folder(&state.game_root, &build.id)?,
+        folder,
         ram_mb: settings.ram_mb,
         java_path: settings.java_path,
+        verify: true,
+    };
+    let window = app.clone();
+    let progress = move |step: Progress| {
+        let _ = window.emit("launch-progress", step);
+    };
+    prepare(&state.client, &state.game_root, &options, &progress).await?;
+    fixed.push("Файлы игры, библиотеки и Java проверены".into());
+    Ok(fixed)
+}
+
+async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<(), String> {
+    let settings = state.settings();
+    let folder = builds::folder(&state.game_root, &build.id)?;
+    let ram_mb = if settings.auto_ram {
+        let (free, total) = crate::tools::memory();
+        crate::tools::choose_ram(free, total, &build.loader, crate::tools::count_mods(&folder))
+    } else {
+        settings.ram_mb
+    };
+    if settings.sync_options {
+        crate::tools::apply_reference(&state.game_root, &folder, false)?;
+    }
+    let options = LaunchOptions {
+        username: settings.username,
+        loader: build.loader.clone(),
+        version: build.version.clone(),
+        folder,
+        ram_mb,
+        java_path: settings.java_path,
+        verify: false,
     };
     let name = &build.name;
     set_status(app, build, "downloading", &format!("Проверяю файлы: {name}"));
@@ -1084,7 +1258,9 @@ async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<
         .spawn()
         .map_err(|e| format!("Не удалось запустить Java: {e}"))?;
 
+    crate::tools::record(&state.game_root, &build.id, None);
     // Wait for the end of the game in the background.
+    let root = state.game_root.clone();
     let (app, build) = (app.clone(), build.clone());
     tauri::async_runtime::spawn(async move {
         let mut early_exit = None;
@@ -1096,7 +1272,19 @@ async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<
             Some(result) => result,
             None => {
                 set_status(&app, &build, "playing", &format!("В игре: {}", build.name));
-                child.wait().await
+                // Follow the log to know whether the player is in a world.
+                let log = plan.folder.join("logs").join("latest.log");
+                let mut watch = GameState::default();
+                loop {
+                    tokio::select! {
+                        result = child.wait() => break result,
+                        _ = tokio::time::sleep(Duration::from_secs(3)) => {
+                            if newer_than(&log, started) && watch.update(&std::fs::read(&log).unwrap_or_default()) {
+                                let _ = app.emit("game-state", watch.clone());
+                            }
+                        }
+                    }
+                }
             }
         };
 
@@ -1113,6 +1301,10 @@ async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<
         } else {
             "Minecraft закрыт.".into()
         };
+        let seconds = started.elapsed().map_or(0, |time| time.as_secs());
+        crate::tools::record(&root, &build.id, Some(seconds));
+        crate::tools::save_reference(&root, &plan.folder);
+        let _ = app.emit("game-state", GameState::default());
         set_status(&app, &build, "idle", "");
         let _ = app.emit("game-exited", GameExited { crashed, message, log_tail });
     });
@@ -1128,6 +1320,18 @@ mod tests {
     fn uuid_matches_minecraft() {
         // Known value: what a server in offline mode gives to "Notch".
         assert_eq!(offline_uuid("Notch"), "b50ad385-829d-3141-a216-7e7d7539ba7f");
+    }
+
+    #[test]
+    fn the_log_tells_where_the_player_is() {
+        let mut state = GameState::default();
+        let mut log = b"[t] [Server thread/INFO]: Starting integrated minecraft server version 1.21\n".to_vec();
+        assert!(state.update(&log) && state.kind == "single");
+        log.extend(b"[t] [Render thread/INFO]: [CHAT] <x> Started serving on 1\n[t] [Server thread/INFO]: Started serving on 51234\n");
+        assert!(state.update(&log) && state.lan_port == 51234);
+        log.extend(b"[t] [Server thread/INFO]: Stopping server\n[t] [Render thread/INFO]: Connecting to mc.example.kz, 25565\nhalf a li");
+        assert!(state.update(&log));
+        assert_eq!((state.kind.as_str(), state.server.as_str(), state.lan_port), ("server", "mc.example.kz", 0));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Exclusive Launcher - the "brain" of the app.
+//! ExLauncher - the "brain" of the app.
 //!
 //! This file stores the settings and connects the buttons in the window
 //! (JavaScript) with the Rust code in the other files:
@@ -13,6 +13,8 @@ mod builds;
 mod loaders;
 mod minecraft;
 mod modrinth;
+mod rooms;
+mod tools;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -25,7 +27,7 @@ use tauri::{Manager, State};
 
 /// How the launcher introduces itself to Modrinth and the other services.
 const USER_AGENT: &str = concat!(
-    "ExclusiveLauncher/",
+    "ExLauncher/",
     env!("CARGO_PKG_VERSION"),
     " (desktop Minecraft launcher)"
 );
@@ -55,6 +57,14 @@ pub struct Settings {
     pub supabase_url: String,
     pub supabase_anon_key: String,
     pub java_path: String,
+    /// The memory is chosen by the launcher before every start.
+    pub auto_ram: bool,
+    /// New builds get the controls and sounds of the last played one.
+    pub sync_options: bool,
+    /// Friends see the server and the room of the player.
+    pub share_activity: bool,
+    /// An own folder for backups, for example inside OneDrive.
+    pub backup_dir: String,
 }
 
 impl Default for Settings {
@@ -67,6 +77,10 @@ impl Default for Settings {
             supabase_url: String::new(),
             supabase_anon_key: String::new(),
             java_path: String::new(),
+            auto_ram: true,
+            sync_options: true,
+            share_activity: true,
+            backup_dir: String::new(),
         }
     }
 }
@@ -79,11 +93,13 @@ impl Settings {
             &mut self.supabase_url,
             &mut self.supabase_anon_key,
             &mut self.java_path,
+            &mut self.backup_dir,
         ] {
             *text = text.trim().to_string();
         }
         self.supabase_url = self.supabase_url.trim_end_matches('/').to_string();
         self.java_path = self.java_path.trim_matches('"').to_string();
+        self.backup_dir = self.backup_dir.trim_matches('"').to_string();
         let mut seen = HashSet::new();
         self.accounts.retain(|name| {
             minecraft::check_username(name).is_ok() && seen.insert(name.to_lowercase())
@@ -137,6 +153,8 @@ pub struct AppState {
     pub launch: Mutex<minecraft::LaunchStatus>,
     /// Makes sure that only one mod installation touches the files at a time.
     pub mod_lock: tokio::sync::Mutex<()>,
+    /// The room that is open or joined right now.
+    pub room: Mutex<Option<rooms::Tunnel>>,
     settings_file: PathBuf,
     settings: Mutex<Settings>,
 }
@@ -201,6 +219,7 @@ fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<Setti
 fn open_folder(state: State<'_, AppState>, kind: String, build_id: String) -> Result<(), String> {
     let folder = match kind.as_str() {
         "root" => state.game_root.clone(),
+        "backups" => state.game_root.join("backups"),
         "game" => builds::folder(&state.game_root, &build_id)?,
         "mods" | "resourcepacks" => builds::folder(&state.game_root, &build_id)?.join(&kind),
         _ => return Err("Неизвестная папка.".into()),
@@ -274,6 +293,7 @@ pub fn run() {
                 mod_lock: tokio::sync::Mutex::new(()),
                 settings: Mutex::new(load_settings(&settings_file)),
                 settings_file,
+                room: Mutex::new(None),
             });
             Ok(())
         })
@@ -297,9 +317,32 @@ pub fn run() {
             modrinth::remove_mod,
             modrinth::list_installed_mods,
             ai::ask_ai,
+            minecraft::repair_build,
+            tools::list_backups,
+            tools::create_backup,
+            tools::restore_backup,
+            tools::apply_shared_options,
+            tools::boost_state,
+            tools::set_boost,
+            tools::setup_voice_chat,
+            tools::get_stats,
+            tools::save_card,
+            tools::memory_info,
+            tools::list_mod_files,
+            tools::toggle_mod,
+            tools::duplicate_build,
+            tools::analyze_crash,
+            tools::install_missing,
+            rooms::room_manifest,
+            rooms::plan_room_sync,
+            rooms::sync_room,
+            rooms::create_room,
+            rooms::find_room,
+            rooms::join_room,
+            rooms::leave_room,
         ])
         .run(tauri::generate_context!())
-        .expect("Exclusive Launcher could not start");
+        .expect("ExLauncher could not start");
 }
 
 #[cfg(test)]

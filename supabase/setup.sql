@@ -1,4 +1,4 @@
--- Exclusive Launcher: friends and chat.
+-- ExLauncher: friends and chat.
 -- Supabase -> SQL Editor -> New query -> paste everything -> Run.
 -- The script can be run again at any time; players and messages stay.
 

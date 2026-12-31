@@ -1,5 +1,5 @@
 "use strict";
-// Exclusive Launcher - everything that happens in the window.
+// ExLauncher - everything that happens in the window.
 // Order: helpers, navigation, accounts, builds, home, mods, AI, friends, profile, settings, start.
 // config.js and character.js are loaded before this file.
 
@@ -156,7 +156,11 @@ function openTab(name) {
   if (name === "builds") guard(loadBuilds);
   if (name === "mods") guard(loadBuilds).then(refreshMods);
   if (name === "accounts") drawAccounts();
-  if (name === "profile") openProfileTab();
+  if (name === "profile") {
+    openProfileTab();
+    guard(loadStats);
+  }
+  if (name === "rooms") openRoomsTab();
   if (name === "friends") openFriendsTab();
   if (name === "ai") scrollDown($("ai-messages"));
   if (name === "settings") fillSettingsForm();
@@ -222,7 +226,8 @@ const ACCENTS = [["#6246e3", "Фиолетовый"], ["#3358d4", "Синий"],
 
 function showAccent() {
   const saved = store.read("accent", "");
-  const accent = ACCENTS.some(([color]) => color === saved) ? saved : ACCENTS[0][0];
+  const accent = /^#[0-9a-f]{6}$/i.test(saved) ? saved : ACCENTS[0][0];
+  $("accent-custom").value = accent;
   document.documentElement.style.setProperty("--acc", accent);
   CharacterView.accent = accent;
   $("accents").replaceChildren(
@@ -359,6 +364,7 @@ function drawSkins() {
   $("skin-count").textContent = `${skins.length} / ${MAX_SKINS}`;
   const wear = (skin) => {
     store.write(`skin-${settings.username}`, skin);
+    logEvent("обновил скин");
     showCharacter();
     drawSkins();
   };
@@ -445,6 +451,7 @@ $("skin-file").addEventListener("change", () =>
     const skins = store.read("skins", []);
     if (!skins.includes(skin)) store.write("skins", [...skins, skin]);
     store.write(`skin-${settings.username}`, skin);
+    logEvent("обновил скин");
     showCharacter();
     drawSkins();
     toast("Скин загружен.");
@@ -521,7 +528,11 @@ function showBuilds() {
     select.value = settings.buildId;
   }
   $("build-count").textContent = builds.length ? String(builds.length) : "";
-  $("build-list").replaceChildren(...builds.map(buildCard));
+  const wanted = $("build-search").value.trim().toLowerCase();
+  const shown = builds.filter((item) => `${item.name} ${describeVersion(item)}`.toLowerCase().includes(wanted));
+  // The last played builds come first.
+  shown.sort((a, b) => played(b.id).last - played(a.id).last);
+  $("build-list").replaceChildren(...shown.map(buildCard));
   if (!builds.length) $("build-list").append(el("div", { class: "empty" }, "Сборка — это отдельная игра со своей версией, модами и мирами. Пока нет ни одной."));
 }
 
@@ -544,14 +555,20 @@ function buildCard(build) {
       el("span", { class: "cube" }, icon("cube")),
       el("div", { class: "build-title" }, el("strong", {}, build.name), el("span", { class: "tag" }, describeVersion(build))),
       menuButton([
+        ["settings", "Управление", () => guard(() => openManager(build))],
         ["folder", "Открыть папку", () => openFolder("game", build.id)],
         ["mods", usesMods(build) ? "Моды" : "Ресурспаки", openWorkshop],
         ["edit", "Переименовать", () => openBuildDialog(build)],
         ["trash", "Удалить", () => deleteBuild(build), true],
       ]),
     ),
-    el("span", { class: "build-mods" }, icon("mods"), describeContent(build)),
-    el("button", { class: "btn primary", disabled: launchState !== "idle", onclick: play }, icon("play"), "Играть"),
+    el("span", { class: "build-mods" }, icon("mods"), `${describeContent(build)} · ${hours(played(build.id).seconds)}`),
+    el(
+      "div",
+      { class: "build-actions" },
+      el("button", { class: "btn primary", disabled: launchState !== "idle", onclick: play }, icon("play"), "Играть"),
+      el("button", { class: "btn", title: "Управление: моды, копии, ускорение", "aria-label": `Управление: ${build.name}`, onclick: () => guard(() => openManager(build)) }, icon("settings")),
+    ),
   );
 }
 
@@ -714,6 +731,7 @@ $("build-form").addEventListener("submit", async (event) => {
       await loadBuilds();
     } else {
       const build = await invoke("create_build", { name, version: $("build-version").value, loader: newLoader });
+      logEvent(`создал сборку ${build.name}`);
       selectBuild(build.id);
       await loadBuilds();
       toast(`Сборка ${build.name} готова. Теперь добавьте ${usesMods(build) ? "моды" : "ресурспаки"}.`);
@@ -733,6 +751,7 @@ $("build-form").addEventListener("submit", async (event) => {
 
 let launchState = "idle";
 let playingVersion = ""; // Minecraft version of the running build
+let playedBuild = ""; // the build that was started last
 
 $("play-add-mods").addEventListener("click", () => openTab("mods"));
 $("open-game-folder").addEventListener("click", () => openFolder("game"));
@@ -752,6 +771,7 @@ function showProgress(percent, file = "", size = "") {
 
 function showLaunchStatus(status) {
   launchState = status.state;
+  if (status.buildId) playedBuild = status.buildId;
   playingVersion = status.version;
   $("launch").disabled = launchState !== "idle";
   $("version-button").disabled = launchState !== "idle";
@@ -759,6 +779,7 @@ function showLaunchStatus(status) {
   $("launch-message").textContent = status.message;
   CharacterView.fps = launchState === "playing" ? 30 : 60; // leave the graphics card to the game
   if (launchState !== "downloading") showProgress(null);
+  pauseWallpaper(launchState === "playing");
   showBuilds();
   updatePresence();
 }
@@ -794,6 +815,8 @@ $("launch").addEventListener("click", launch);
 let crashLog = "";
 
 function gameExited(result) {
+  const buildId = settings.buildId;
+  guard(loadStats);
   if (!result.crashed) {
     toast(result.message);
     return;
@@ -803,6 +826,7 @@ function gameExited(result) {
   $("crash-log").textContent = crashLog || "Игра не записала лог.";
   if (!$("crash").open) $("crash").showModal();
   scrollDown($("crash-log"));
+  analyzeCrash(playedBuild || buildId, crashLog);
 }
 $("crash-ask").addEventListener("click", () => {
   $("crash").close();
@@ -1650,6 +1674,9 @@ async function stopSocial() {
   watchedIds = "";
   channels = [];
   await db?.removeAllChannels();
+  feed = [];
+  drawFeed();
+  drawFriendsNow();
   showBadge();
   showMyStatus();
 }
@@ -1677,6 +1704,7 @@ async function setPresence(state) {
   clockDifference = Date.parse(data.updated_at) - Date.now();
   if (me?.id === data.id) me = data;
   if (currentTab === "profile") drawProfile();
+  if (state !== "offline") await sendActivity();
 }
 
 function updatePresence() {
@@ -1699,7 +1727,8 @@ function statusOf(profile) {
   if (profile.status === "offline" || Date.now() - seen > OFFLINE_AFTER_MS) {
     return { kind: "", text: `Был(а) в сети ${lastSeen(new Date(seen))}` };
   }
-  if (profile.status === "playing") return { kind: "playing", text: `В игре${profile.playing_version ? ` · ${profile.playing_version}` : ""}` };
+  if (profile.status === "playing") return { kind: "playing", text: profile.activity || `В игре${profile.playing_version ? ` · ${profile.playing_version}` : ""}` };
+  if (profile.room_code) return { kind: "online", text: profile.activity || "Открыл комнату" };
   return { kind: "online", text: "В сети" };
 }
 
@@ -1730,6 +1759,7 @@ async function loadPeople() {
   if (channels.length) watchFriends();
   drawPeople();
   loadPictures().catch(() => {});
+  loadFeed().catch(() => {});
 }
 
 /** Loads pictures that are new or have changed. */
@@ -1807,6 +1837,7 @@ function drawPeople() {
   const partner = friends.find((friend) => friend.profile.id === openChat);
   if (partner) showStatus($("chat-status"), partner.profile);
   showBadge();
+  drawFriendsNow();
 }
 
 function friendRow({ friendshipId, profile }) {
@@ -1824,6 +1855,7 @@ function friendRow({ friendshipId, profile }) {
       el("span", {}, el("strong", {}, profile.username), el("span", { class: "level" }, `ур. ${levelOf(profile)}`), el("span", { class: `status ${status.kind}` }, status.text)),
       count ? el("span", { class: "badge" }, String(count)) : null,
     ),
+    joinButton(profile),
     menuButton([
       ["send", "Написать", () => startChat(profile.id)],
       [
@@ -2078,6 +2110,7 @@ $("avatar-file").addEventListener("change", () =>
     dataOf(await db.from("avatars").upsert({ user_id: me.id, image }));
     await setPresence();
     await loadPictures();
+    logEvent("обновил аватарку");
     toast("Аватарка обновлена.");
   }),
 );
@@ -2091,7 +2124,23 @@ const SETTING_FIELDS = {
   "set-supabase-url": "supabaseUrl",
   "set-supabase-key": "supabaseAnonKey",
   "set-java": "javaPath",
+  "set-backup": "backupDir",
 };
+const SETTING_SWITCHES = { "auto-ram": "autoRam", "sync-options": "syncOptions", "share-activity": "shareActivity" };
+
+function showSwitches() {
+  for (const [id, name] of Object.entries(SETTING_SWITCHES)) $(id).setAttribute("aria-checked", String(settings[name]));
+  $("ram").disabled = settings.autoRam;
+  $("ram-value").classList.toggle("off", settings.autoRam);
+}
+for (const [id, name] of Object.entries(SETTING_SWITCHES)) {
+  $(id).addEventListener("click", () => {
+    settings[name] = !settings[name];
+    saveSoon();
+    showSwitches();
+    if (name === "shareActivity") updatePresence();
+  });
+}
 
 function showRam() {
   $("ram-value").textContent = `${$("ram").value} МБ`;
@@ -2102,6 +2151,7 @@ function fillSettingsForm() {
   $("ram").value = settings.ramMb;
   showRam();
   for (const [id, name] of Object.entries(SETTING_FIELDS)) $(id).value = settings[name];
+  showSwitches();
 }
 
 /** Secret keys give full access to the database and must never be used here. */
@@ -2146,6 +2196,9 @@ async function start() {
   await loadBuilds();
   showAccent();
   drawSky();
+  showLogo();
+  showTheme();
+  showBackground();
   drawAccounts();
   CharacterView.start();
   invoke("get_steve_skin")
@@ -2162,13 +2215,17 @@ async function start() {
     listen("launch-status", (event) => showLaunchStatus(event.payload)),
     listen("launch-progress", (event) => showDownload(event.payload)),
     listen("game-exited", (event) => gameExited(event.payload)),
+    listen("game-state", (event) => gameStateChanged(event.payload)),
+    listen("room-players", (event) => roomPlayers(event.payload)),
+    listen("room-closed", () => roomClosed()),
   ]);
   showLaunchStatus(await invoke("get_launch_status"));
 
+  guard(loadStats);
   loadVersions().catch(() => {}); // the new build window tries again if this fails
 
   // Go online in the background if the player was logged in before.
   if (supabaseProject()[0]) connectFriends().catch(() => {});
 }
 
-guard(start);
+// rooms.js calls start() after everything is loaded.

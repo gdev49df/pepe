@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Exclusive Launcher</title>
+    <title>ExLauncher</title>
     <link rel="stylesheet" href="styles.css" />
     <!-- Supabase: accounts, friends and chat. The "integrity" value makes sure
          that the downloaded file is exactly the one this launcher was tested with. -->
@@ -16,7 +16,10 @@
     ></script>
     <script src="config.js" defer></script>
     <script src="character.js" defer></script>
+    <script src="logos.js" defer></script>
     <script src="app.js" defer></script>
+    <script src="extras.js" defer></script>
+    <script src="rooms.js" defer></script>
   </head>
   <body>
     <!-- Icons used on the page -->
@@ -46,13 +49,14 @@
       <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
       <symbol id="i-max" viewBox="0 0 24 24"><path d="M5 5h14v14H5z" /></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+      <symbol id="i-rooms" viewBox="0 0 24 24"><path d="M4 21V4h11v17M2 21h20M15 8h5v13M11.500 12.500v.1" /></symbol>
       <symbol id="i-cube" viewBox="0 0 24 24"><path class="cube-top" d="M12 2l9 5-9 5-9-5z" /><path class="cube-left" d="M3 7l9 5v10l-9-5z" /><path class="cube-right" d="M21 7l-9 5v10l9-5z" /></symbol>
     </svg>
 
     <header class="panel titlebar" data-tauri-drag-region>
-      <div class="brand" role="img" aria-label="Exclusive Launcher">
-        <svg class="logo" viewBox="0 0 32 30"><path class="f1" d="M1 8 10 15 5 24z" /><path class="f4" d="M10 15 16 24H5z" /><path class="f0" d="M16 1 10 15 16 24z" /><path class="f2" d="M16 1 22 15 16 24z" /><path class="f5" d="M22 15 27 24H16z" /><path class="f3" d="M31 8 22 15 27 24z" /><path class="f1" d="M5 25.800H16V29H6z" /><path class="f3" d="M16 25.800H27L26 29H16z" /></svg>
-        <span class="wordmark">Exclusive<span>Launcher</span></span>
+      <div class="brand" role="img" aria-label="ExLauncher">
+        <svg class="logo" viewBox="0 0 32 32"></svg>
+        <span class="wordmark">Ex<span>Launcher</span></span>
       </div>
       <button id="header-account" class="header-account" title="Аккаунты">
         <span id="profile-avatar" class="avatar small"></span>
@@ -73,6 +77,7 @@
         <button class="nav-item" data-tab="mods" aria-label="Моды"><svg><use href="#i-mods" /></svg></button>
         <button class="nav-item" data-tab="accounts" aria-label="Аккаунты"><svg><use href="#i-user" /></svg></button>
         <button class="nav-item" data-tab="friends" aria-label="Друзья"><svg><use href="#i-friends" /></svg><span id="friends-badge" class="badge" hidden></span></button>
+        <button class="nav-item" data-tab="rooms" aria-label="Комнаты"><svg><use href="#i-rooms" /></svg><span id="rooms-badge" class="dot online" hidden></span></button>
         <button class="nav-item" data-tab="ai" aria-label="ИИ-помощник"><svg><use href="#i-ai" /></svg></button>
         <hr />
         <button class="nav-item" data-tab="profile" aria-label="Мой профиль"><svg><use href="#i-profile" /></svg></button>
@@ -80,13 +85,14 @@
       </nav>
 
       <main class="panel">
+        <div id="wallpaper" aria-hidden="true"></div>
         <div id="sky" aria-hidden="true"></div>
 
         <!-- ============ HOME ============ -->
         <section id="tab-play" class="tab">
           <canvas class="home-character" data-character="home" aria-hidden="true"></canvas>
           <div class="home-top">
-            <div><h1 id="hero-title">Exclusive Launcher</h1><p id="hero-loader" class="hint"></p></div>
+            <div><h1 id="hero-title">ExLauncher</h1><p id="hero-loader" class="hint"></p></div>
             <button id="open-game-folder" class="icon-button solid" aria-label="Папка игры" title="Папка игры"><svg><use href="#i-folder" /></svg></button>
           </div>
           <div class="home-bottom">
@@ -117,6 +123,7 @@
         <section id="tab-builds" class="tab" hidden>
           <div class="page-head">
             <h1>Сборки <span id="build-count" class="count"></span></h1>
+            <div class="search"><svg><use href="#i-search" /></svg><input id="build-search" type="search" placeholder="Найти сборку" aria-label="Найти сборку" autocomplete="off" /></div>
             <button class="btn primary new-build"><svg><use href="#i-plus" /></svg>Создать сборку</button>
           </div>
           <div id="build-list" class="build-list"></div>
@@ -190,6 +197,44 @@
             <div class="setting row"><span class="hint">Друзей</span><strong id="my-friends"></strong></div>
             <div class="setting row"><span class="hint">Код дружбы</span><strong id="my-code-profile"></strong></div>
           </div>
+          <div class="profile-card">
+            <h2>Статистика</h2>
+            <div class="setting row"><span class="hint">Всего в игре</span><strong id="stat-time"></strong></div>
+            <div class="setting row"><span class="hint">Запусков</span><strong id="stat-launches"></strong></div>
+            <div class="setting row"><span class="hint">Первый вход в игру</span><strong id="stat-first"></strong></div>
+            <div class="setting row"><span class="hint">Любимые моды</span><strong id="stat-mods"></strong></div>
+            <div id="stat-builds" class="side-list"></div>
+            <button id="share-card" class="btn"><svg><use href="#i-image" /></svg>Карточка игрока (картинка)</button>
+          </div>
+        </section>
+
+        <!-- ============ ROOMS ============ -->
+        <section id="tab-rooms" class="tab" hidden>
+          <h1>Комнаты</h1>
+          <p class="hint">Играйте в локальный мир друга через интернет, без других программ.</p>
+          <div id="room-active" class="setting room-active" hidden>
+            <div class="setting-head"><strong id="room-title"></strong><span id="room-players" class="hint"></span></div>
+            <button id="room-code" class="friend-code" title="Скопировать код"><span></span><svg><use href="#i-copy" /></svg></button>
+            <p id="room-help" class="hint"></p>
+            <div class="settings-actions"><button id="room-leave" class="btn danger"></button></div>
+          </div>
+          <form id="room-create" class="setting">
+            <h2>Создать комнату</h2>
+            <p id="room-lan" class="hint"></p>
+            <label for="room-name">Название</label>
+            <input id="room-name" type="text" maxlength="32" autocomplete="off" />
+            <label for="room-port">Порт мира (определяется сам)</label>
+            <input id="room-port" type="number" min="1024" max="65535" />
+            <label class="check"><input id="room-public" type="checkbox" /> Находить по названию (без этого только по коду)</label>
+            <button id="room-create-button" class="btn primary">Создать комнату</button>
+          </form>
+          <form id="room-join" class="setting">
+            <h2>Войти в комнату</h2>
+            <label for="room-query">Код или название</label>
+            <input id="room-query" type="text" maxlength="32" autocomplete="off" spellcheck="false" />
+            <button id="room-join-button" class="btn primary">Войти</button>
+          </form>
+          <p class="hint">Открытый для сети мир проверяет аккаунты Minecraft: с ником без лицензии игра не пустит гостя. Код комнаты давайте только друзьям.</p>
         </section>
 
         <!-- ============ FRIENDS ============ -->
@@ -257,6 +302,10 @@
           <h1>Настройки</h1>
           <form id="settings-form" class="settings">
             <h2>Игра</h2>
+            <div class="setting row">
+              <div><strong id="auto-ram-label">Память автоматически</strong><p class="hint">По свободной памяти компьютера и числу модов</p></div>
+              <button type="button" id="auto-ram" class="switch" role="switch" aria-labelledby="auto-ram-label"><i></i></button>
+            </div>
             <div class="setting">
               <div class="setting-head"><label for="ram">Память для игры</label><output id="ram-value" for="ram"></output></div>
               <p class="hint">4096 МБ хватает большинству сборок. Больше нужно, если модов много.</p>
@@ -268,19 +317,50 @@
               <input id="set-java" type="text" autocomplete="off" spellcheck="false" />
             </div>
             <div class="setting row">
+              <div><strong id="sync-label">Общие настройки игры</strong><p class="hint">Новая сборка получает ваше управление, чувствительность, FOV и звуки</p></div>
+              <button type="button" id="sync-options" class="switch" role="switch" aria-labelledby="sync-label"><i></i></button>
+            </div>
+            <div class="setting">
+              <label for="set-backup">Папка для резервных копий</label>
+              <p class="hint">Пусто: в папке лаунчера. Укажите папку OneDrive или Google Диска, и копии будут в облаке.</p>
+              <input id="set-backup" type="text" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="setting row">
               <div><strong>Папка лаунчера</strong><p class="hint">Сборки, версии и Java</p></div>
               <button type="button" id="open-root" class="btn"><svg><use href="#i-folder" /></svg>Открыть</button>
             </div>
             <h2>Вид</h2>
             <div class="setting row">
               <div><strong>Цвет акцента</strong><p class="hint">Кнопки, выделение и логотип</p></div>
-              <div id="accents" class="accents" role="group" aria-label="Цвет акцента"></div>
+              <div class="accents"><div id="accents" class="accents" role="group" aria-label="Цвет акцента"></div><input id="accent-custom" type="color" title="Свой цвет" aria-label="Свой цвет" /></div>
             </div>
             <div class="setting row">
               <div><strong id="stars-label">Падающие звёзды</strong></div>
               <button type="button" id="stars-switch" class="switch" role="switch" aria-labelledby="stars-label"><i></i></button>
             </div>
+            <div class="setting row">
+              <div><strong>Логотип</strong></div>
+              <div id="logos" class="logos" role="group" aria-label="Логотип"></div>
+            </div>
+            <div class="setting">
+              <label for="theme-background">Фон</label>
+              <select id="theme-background"><option value="stars">Звёзды</option><option value="solid">Однотонный</option><option value="file">Своя картинка или видео</option></select>
+              <div id="theme-file-row" class="theme-file">
+                <button type="button" id="theme-file-button" class="btn"><svg><use href="#i-image" /></svg>Выбрать файл</button>
+                <input id="theme-file" type="file" accept="image/*,video/mp4,video/webm" hidden />
+                <label for="theme-blur">Размытие</label><input id="theme-blur" type="range" min="0" max="24" step="2" />
+                <label for="theme-dim">Затемнение</label><input id="theme-dim" type="range" min="0" max="90" step="5" />
+              </div>
+              <label for="theme-opacity">Непрозрачность плашек</label>
+              <input id="theme-opacity" type="range" min="40" max="100" step="5" />
+              <label for="theme-font">Шрифт</label>
+              <select id="theme-font"><option value="inter">Inter</option><option value="segoe">Segoe UI</option><option value="mono">Consolas</option><option value="serif">Georgia</option></select>
+            </div>
             <h2>Друзья и чат</h2>
+            <div class="setting row">
+              <div><strong id="share-label">Показывать, где я играю</strong><p class="hint">Друзья видят сервер и вашу комнату</p></div>
+              <button type="button" id="share-activity" class="switch" role="switch" aria-labelledby="share-label"><i></i></button>
+            </div>
             <div class="setting">
               <label for="set-supabase-url">Supabase Project URL</label>
               <input id="set-supabase-url" type="url" autocomplete="off" placeholder="https://your-project.supabase.co" />
@@ -291,7 +371,7 @@
             <div class="settings-actions"><button class="btn primary">Сохранить</button></div>
           </form>
           <footer>Разработано gDev</footer>
-          <p class="hint version">Exclusive Launcher 1.5.0</p>
+          <p class="hint version">ExLauncher 2.0.0</p>
         </section>
       </main>
 
@@ -335,6 +415,8 @@
           <button id="copy-code" class="friend-code" title="Скопировать код"><span id="my-code"></span><svg><use href="#i-copy" /></svg></button>
           <p class="hint">Друг вводит этот код в поле «Добавить друга», и вам приходит заявка.</p>
         </div>
+        <div class="panel now"><h2>Сейчас играют</h2><div id="friends-now" class="now-list"></div></div>
+        <div class="panel feed"><h2>Лента</h2><div id="friends-feed" class="now-list"></div></div>
         <div class="panel"><p class="hint">Вы вошли как <strong id="me-name"></strong></p><button id="sign-out" class="link">Выйти</button></div>
       </aside>
     </div>
@@ -390,10 +472,44 @@
     <dialog id="crash">
       <h2>Minecraft закрылся с ошибкой</h2>
       <p id="crash-message"></p>
+      <div id="crash-fixes" class="action-buttons"></div>
       <pre id="crash-log" tabindex="0"></pre>
       <div class="dialog-actions">
         <button class="btn" data-close>Закрыть</button>
         <button id="crash-ask" class="btn primary">Спросить ИИ</button>
+      </div>
+    </dialog>
+    <dialog id="manage">
+      <h2 id="manage-title"></h2>
+      <p id="manage-info" class="hint"></p>
+      <p id="manage-status" class="manage-status" role="status"></p>
+      <div class="manage-grid">
+        <button id="repair" class="btn">Починить сборку</button>
+        <button id="duplicate-build" class="btn">Копировать сборку</button>
+        <button id="backup-now" class="btn">Сделать копию миров</button>
+        <button id="apply-options" class="btn">Мои настройки сюда</button>
+      </div>
+      <div class="setting row">
+        <div><strong id="boost-label">Буст FPS</strong><p class="hint">Sodium, Lithium и другие, лёгкая графика</p></div>
+        <button id="boost-switch" class="switch" role="switch" aria-labelledby="boost-label"><i></i></button>
+      </div>
+      <div id="manage-voice" class="setting">
+        <strong>Голосовой чат (Simple Voice Chat)</strong>
+        <div class="action-buttons"><button id="voice-ptt" class="btn">Говорить по кнопке</button><button id="voice-auto" class="btn">По голосу</button></div>
+      </div>
+      <p id="manage-memory" class="hint"></p>
+      <div id="manage-mods-box"><h3>Моды</h3><div id="manage-mods" class="mod-files"></div></div>
+      <h3>Резервные копии</h3>
+      <div id="manage-backups" class="mod-files"></div>
+      <div class="dialog-actions"><button class="btn" data-close>Закрыть</button></div>
+    </dialog>
+
+    <dialog id="sync-dialog">
+      <h2 id="sync-title"></h2>
+      <p id="sync-text" class="hint sync-text"></p>
+      <div class="dialog-actions">
+        <button class="btn" data-close>Отмена</button>
+        <button id="sync-yes" class="btn primary">Войти</button>
       </div>
     </dialog>
     <div id="toasts" role="status" aria-live="polite"></div>
