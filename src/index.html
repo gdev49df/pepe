@@ -33,12 +33,14 @@
       <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-5 4-7 8-7s8 2 8 7" /></symbol>
       <symbol id="i-friends" viewBox="0 0 24 24"><path d="M9 5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.500 6M16 5.300a3.500 3.500 0 010 6.400M18 14.500c2.200.8 3.500 2.600 3.500 5.500" /></symbol>
       <symbol id="i-mods" viewBox="0 0 24 24"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9" /></symbol>
-      <symbol id="i-ai" viewBox="0 0 24 24"><path d="M5 8h14v11H5zM12 8V4M9 12.500v2M15 12.500v2M2.500 12v4M21.500 12v4" /></symbol>
+      <symbol id="i-ai" viewBox="0 0 24 24"><path d="M10 4c1 5 3 7 8 8-5 1-7 3-8 8-1-5-3-7-8-8 5-1 7-3 8-8zM18.500 3v5M16 5.500h5" /></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.89 5.11L10.26 2.15L13.74 2.15L14.11 5.11L15.38 5.64L17.74 3.81L20.19 6.26L18.36 8.62L18.89 9.89L21.85 10.26L21.85 13.74L18.89 14.11L18.36 15.38L20.19 17.74L17.74 20.19L15.38 18.36L14.11 18.89L13.74 21.85L10.26 21.85L9.89 18.89L8.62 18.36L6.26 20.19L3.81 17.74L5.64 15.38L5.11 14.11L2.15 13.74L2.15 10.26L5.11 9.89L5.64 8.62L3.81 6.26L6.26 3.81L8.62 5.64zM12 8.8a3.200 3.200 0 100 6.400 3.200 3.200 0 000-6.400z" /></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" /></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4" /></symbol>
       <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z" /></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1" /></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V5M5.500 11.500L12 5l6.500 6.500" /></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6" /></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12L20 4l-5 16-3.500-6.500zM11.500 13.500L20 4" /></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></symbol>
@@ -145,6 +147,12 @@
                 <option value="updated">Обновлённые</option>
                 <option value="newest">Новые</option>
               </select>
+            </div>
+            <div class="target-row">
+              <span class="hint">Установка в:</span>
+              <div class="target">
+                <button type="button" id="mods-target" class="menu-button" aria-haspopup="true" aria-expanded="false"><svg><use href="#i-cube" /></svg><span></span><svg><use href="#i-down" /></svg></button>
+              </div>
             </div>
             <p id="mods-note" class="hint"></p>
             <div id="mod-list" class="mod-list" aria-live="polite"></div>
@@ -284,6 +292,7 @@
         <!-- ============ AI ============ -->
         <section id="tab-ai" class="tab ai" hidden>
           <aside class="ai-history" aria-label="История чатов">
+            <h2 class="ai-title">ИИ-помощник</h2>
             <button id="ai-new" class="btn primary"><svg><use href="#i-plus" /></svg>Новый чат</button>
             <div id="ai-chats" class="ai-chats"></div>
           </aside>
@@ -292,8 +301,9 @@
             <form id="ai-form" class="composer">
               <button id="ai-log" type="button" class="btn" title="Отправить ИИ последний лог Minecraft">Разобрать лог</button>
               <textarea id="ai-input" rows="1" maxlength="8000" placeholder="Крафты, редстоун, моды, FPS" aria-label="Вопрос для ИИ"></textarea>
-              <button id="ai-send" class="btn primary icon" aria-label="Отправить"><svg><use href="#i-send" /></svg></button>
+              <button id="ai-send" class="btn primary icon" aria-label="Отправить"><svg><use href="#i-up" /></svg></button>
             </form>
+            <p id="ai-left" class="ai-left"></p>
           </div>
         </section>
 
@@ -356,6 +366,19 @@
               <label for="theme-font">Шрифт</label>
               <select id="theme-font"><option value="inter">Inter</option><option value="segoe">Segoe UI</option><option value="mono">Consolas</option><option value="serif">Georgia</option></select>
             </div>
+            <h2>Админ-панель</h2>
+            <div class="setting">
+              <strong>Своё фото вместо логотипа</strong>
+              <p class="hint">Меняется в шапке, на панели задач, в окне запуска и на карточке игрока. Ярлык на рабочем столе остаётся прежним.</p>
+              <div class="action-buttons"><button type="button" id="admin-logo" class="btn"><svg><use href="#i-image" /></svg>Загрузить фото</button><button type="button" id="admin-logo-reset" class="btn">Вернуть обычный</button></div>
+              <input id="admin-logo-file" type="file" accept="image/*" hidden />
+            </div>
+            <div class="setting">
+              <strong>Своё фото в окне запуска</strong>
+              <p class="hint">Картинка за надписью «Запуск лаунчера».</p>
+              <div class="action-buttons"><button type="button" id="admin-splash" class="btn"><svg><use href="#i-image" /></svg>Загрузить фото</button><button type="button" id="admin-splash-reset" class="btn">Вернуть лес</button></div>
+              <input id="admin-splash-file" type="file" accept="image/*" hidden />
+            </div>
             <h2>Друзья и чат</h2>
             <div class="setting row">
               <div><strong id="share-label">Показывать, где я играю</strong><p class="hint">Друзья видят сервер и вашу комнату</p></div>
@@ -386,8 +409,6 @@
 
       <aside class="side" data-for="mods" id="mods-side">
         <div class="panel side-fill">
-          <h2>Установка в</h2>
-          <select id="mod-build" class="build-select" aria-label="Сборка для модов"></select>
           <button id="show-installed" class="btn" aria-pressed="false">Установлено<span id="installed-count"></span></button>
           <button id="open-mods-folder" class="btn"><svg><use href="#i-folder" /></svg><span></span></button>
           <h2>Категории</h2>

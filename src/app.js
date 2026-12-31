@@ -278,6 +278,23 @@ function closeMenus() {
 document.addEventListener("click", closeMenus);
 document.addEventListener("keydown", (event) => event.key === "Escape" && closeMenus());
 
+/** The list of builds under "Установка в:". */
+$("mods-target").addEventListener("click", (event) => {
+  event.stopPropagation();
+  const button = $("mods-target");
+  const wasOpen = button.getAttribute("aria-expanded") === "true";
+  closeMenus();
+  if (wasOpen) return;
+  button.setAttribute("aria-expanded", "true");
+  button.after(
+    el(
+      "div",
+      { class: "menu" },
+      ...builds.map((build) => el("button", { type: "button", onclick: () => selectBuild(build.id) }, icon("cube"), `${describeVersion(build)} — ${build.name}`)),
+    ),
+  );
+});
+
 // ---------------------------------------------------------------------------
 // Settings data
 // ---------------------------------------------------------------------------
@@ -867,9 +884,8 @@ function refreshMods() {
   const mods = usesMods(build);
   $("mods-title").textContent = mods ? "Моды" : "Ресурспаки";
   $("open-mods-folder").querySelector("span").textContent = mods ? "Папка модов" : "Папка ресурспаков";
-  $("mods-note").textContent = mods
-    ? `Для ${describeVersion(build)}. Нужные дополнительные моды ставятся сами.`
-    : `Для Minecraft ${build.version}. Это сборка Vanilla, а для модов нужен Fabric, Forge или NeoForge.`;
+  $("mods-target").querySelector("span").textContent = `${describeVersion(build)} — ${build.name}`;
+  $("mods-note").textContent = mods ? "" : "Это сборка Vanilla: сюда ставятся только ресурспаки. Для модов выберите сборку с Fabric, Forge или NeoForge.";
   $("show-installed").setAttribute("aria-pressed", String(showInstalled));
   $("categories").replaceChildren(
     ...(mods ? MOD_CATEGORIES : PACK_CATEGORIES).map(([id, name]) =>
@@ -1222,16 +1238,40 @@ function drawAiChat() {
     );
   }
   box.replaceChildren(...nodes);
+  showAiLeft();
   $("ai-send").disabled = aiBusy;
   $("ai-log").disabled = aiBusy;
   $("ai-new").disabled = !aiCurrent.messages.length;
   scrollDown(box);
 }
 
+const AI_PER_DAY = 15;
+const today = () => new Date().toLocaleDateString("ru");
+
+function aiLeft() {
+  const saved = store.read("ai-used", {});
+  return AI_PER_DAY - (saved.day === today() ? saved.count : 0);
+}
+
+function showAiLeft() {
+  $("ai-left").textContent = `Осталось ${Math.max(0, aiLeft())} из ${AI_PER_DAY} сегодня`;
+}
+
+function countAiAnswer() {
+  store.write("ai-used", { day: today(), count: AI_PER_DAY - aiLeft() + 1 });
+  showAiLeft();
+}
+
 /** `shown` is a shorter text for the chat window, used for long logs. */
 async function askAi(content, shown) {
   const chat = aiCurrent;
   if (aiWaiting.has(chat) || !content.trim()) return false;
+  // Questions that still wait for an answer count too.
+  if (aiLeft() - aiWaiting.size <= 0) {
+    showAiLeft();
+    toast("На сегодня вопросы закончились. Завтра будет снова 15.", true);
+    return false;
+  }
   const question = { role: "user", content: content.trim(), shown };
   chat.messages.push(question);
   if (!chat.title) chat.title = aiTitle(question);
@@ -1249,6 +1289,7 @@ async function askAi(content, shown) {
       installed: installed.map((mod) => mod.title),
     });
     chat.messages.push(readAnswer(answer));
+    countAiAnswer();
   } catch (error) {
     if (!aiChats.includes(chat)) return true; // deleted while the AI was thinking
     // Give the question back so that nothing has to be typed twice.
@@ -1433,6 +1474,7 @@ $("ai-form").addEventListener("submit", (event) => {
   if (aiWaiting.has(aiCurrent)) return;
   const text = $("ai-input").value;
   if (!text.trim()) return;
+  if (aiLeft() - aiWaiting.size <= 0) return void askAi(text); // the text stays in the field
   $("ai-form").reset();
   askAi(text);
 });

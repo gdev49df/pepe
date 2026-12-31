@@ -537,3 +537,26 @@ output.off { opacity: 0.35; }
 .now-item .btn { min-height: 28px; padding: 0 8px; font-size: 12px; }
 .feed-item { font-size: 12px; }
 .feed-item time { display: block; color: var(--muted); }
+
+/* ---------- Mods target, AI, own logo, small window ---------- */
+img.logo { border-radius: 8px; object-fit: cover; }
+.target-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; }
+.target { position: relative; min-width: 0; }
+#mods-target { display: flex; align-items: center; gap: 8px; width: auto; max-width: 100%; height: auto; min-height: 36px; padding: 0 12px; border: 1px solid var(--field); border-radius: 10px; background: var(--card); color: #fff; font-size: 13px; font-weight: 700; }
+#mods-target svg { width: 16px; height: 16px; flex: none; }
+#mods-target span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.target .menu { left: 0; right: auto; top: 42px; min-width: 260px; max-height: 260px; overflow-y: auto; }
+#mods-note:empty { display: none; }
+.ai-title { font-size: 18px; padding: 2px 4px 0; }
+.ai-left { margin: -6px 0 8px 16px; color: var(--muted); font-size: 11px; }
+#ai-send { width: 40px; height: 40px; padding: 0; border-radius: 12px; }
+#ai-send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+#ai-send:disabled, .composer:has(textarea:placeholder-shown) #ai-send { opacity: 0.45; }
+@media (max-width: 1060px) {
+  .side { width: 216px; }
+  .side-item .hint { font-size: 11px; }
+  .chips { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .chips button { overflow: hidden; text-overflow: ellipsis; padding: 0 3px; font-size: 11px; }
+  .ai-history { width: 176px; }
+  .tab { padding: 12px; }
+}

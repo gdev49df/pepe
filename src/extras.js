@@ -24,16 +24,92 @@ function logoSvg(name) {
   return svg;
 }
 
+/** The photo from the admin panel, or "". */
+const customLogo = () => store.read("custom-logo", "");
+
 function showLogo() {
   const chosen = LOGOS[store.read("logo", "")] ? store.read("logo", "") : "block";
-  const mark = logoSvg(chosen);
+  const own = customLogo();
+  const mark = own ? el("img", { src: own, alt: "" }) : logoSvg(chosen);
   mark.classList.add("logo");
   document.querySelector(".brand .logo").replaceWith(mark);
+  setWindowIcon().catch(() => {});
   $("logos").replaceChildren(
     ...Object.entries(LOGOS).map(([key, [name]]) =>
-      el("button", { type: "button", title: name, "aria-label": name, "aria-pressed": String(key === chosen), onclick: () => (store.write("logo", key), showLogo()) }, logoSvg(key)),
+      el("button", { type: "button", title: name, "aria-label": name, "aria-pressed": String(!own && key === chosen), onclick: () => (store.write("logo", key), store.write("custom-logo", ""), showLogo()) }, logoSvg(key)),
     ),
   );
+}
+
+/** The logo as a loaded picture, for the window icon and the player card. */
+async function logoPicture() {
+  const picture = new Image();
+  if (customLogo()) picture.src = customLogo();
+  else {
+    const chosen = LOGOS[store.read("logo", "")] ? store.read("logo", "") : "block";
+    const mark = logoSvg(chosen);
+    mark.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    mark.setAttribute("width", "256");
+    mark.setAttribute("height", "256");
+    // Shades that follow the accent colour need real colours outside the page.
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--acc").trim() || "#6246e3";
+    for (const path of mark.querySelectorAll("path[class]")) path.setAttribute("fill", path.getAttribute("class") === "w" ? "#fff" : accent);
+    picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(mark))}`;
+  }
+  await picture.decode();
+  return picture;
+}
+
+/** Cuts the middle of a picture to the given size. */
+function cropped(picture, width, height, type) {
+  const canvas = el("canvas", { width, height });
+  const scale = Math.max(width / picture.width, height / picture.height);
+  canvas.getContext("2d").drawImage(picture, (width - picture.width * scale) / 2, (height - picture.height * scale) / 2, picture.width * scale, picture.height * scale);
+  return canvas.toDataURL(type, 0.86);
+}
+
+/** The icon of the window and on the taskbar. */
+async function setWindowIcon() {
+  const window_ = window.__TAURI__?.window?.getCurrentWindow();
+  if (!window_?.setIcon) return;
+  const data = cropped(await logoPicture(), 256, 256, "image/png");
+  await window_.setIcon(Uint8Array.from(atob(data.split(",")[1]), (c) => c.charCodeAt(0)));
+}
+
+// ---------------------------------------------------------------------------
+// Admin panel
+// ---------------------------------------------------------------------------
+
+for (const [id, key, width, height, type, done] of [
+  ["admin-logo", "custom-logo", 256, 256, "image/png", "Логотип заменён."],
+  ["admin-splash", "custom-splash", 840, 472, "image/jpeg", "Фото появится при следующем запуске."],
+]) {
+  $(id).addEventListener("click", () => $(`${id}-file`).click());
+  $(`${id}-file`).addEventListener("change", () =>
+    guard(async () => {
+      const file = $(`${id}-file`).files[0];
+      $(`${id}-file`).value = "";
+      if (!file) return;
+      const address = URL.createObjectURL(file);
+      try {
+        const picture = new Image();
+        picture.src = address;
+        await picture.decode().catch(() => {
+          throw new Error("Не получилось открыть картинку. Подойдут PNG и JPG.");
+        });
+        store.write(key, cropped(picture, width, height, type));
+      } finally {
+        URL.revokeObjectURL(address);
+      }
+      showLogo();
+      toast(done);
+    }),
+  );
+  $(`${id}-reset`).addEventListener("click", () => {
+    store.write(key, "");
+    showLogo();
+    toast("Вернул как было.");
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -205,14 +281,8 @@ $("share-card").addEventListener("click", () =>
       paint.fillStyle = color;
       paint.fillText(text, x, y, 820);
     };
-    const mark = logoSvg("block");
-    mark.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    mark.setAttribute("width", "64");
-    mark.setAttribute("height", "64");
-    const picture = new Image();
-    picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(mark))}`;
-    await picture.decode();
-    paint.drawImage(picture, 42, 30);
+    const picture = await logoPicture();
+    paint.drawImage(picture, 42, 30, 64, 64);
     write("ExLauncher", 118, 74, 34);
     write(settings.username, 48, 160, 64);
     [["Время в игре", hours(all.seconds)], ["Запусков", String(all.launches)], ["Сборок", String(builds.length)]].forEach(([label, value], i) => {
