@@ -1,9 +1,8 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; overflow: hidden; user-select: none; cursor: default; }
 body { display: grid; place-items: center; background: #7d837e url("splash.svg") center / cover; font-family: "Segoe UI", Inter, sans-serif; color: #fff; }
-.card { width: 76%; padding: 26px 26px 24px; border-radius: 14px; background: rgba(40, 46, 43, 0.56); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(7px); pointer-events: none; }
-h1 { font-size: 22px; font-weight: 600; }
-p { margin-top: 8px; font-size: 14px; color: rgba(255, 255, 255, 0.78); }
+.card { width: 76%; padding: 20px 22px; border-radius: 14px; background: rgba(40, 46, 43, 0.56); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(7px); pointer-events: none; }
+h1 { font-size: 19px; font-weight: 600; }
 .bar { margin-top: 18px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 100%; border-radius: 3px; background: #7d63ee; transform-origin: left; animation: fill 1.7s cubic-bezier(0.3, 0.6, 0.3, 1) both; }
 @keyframes fill { from { transform: scaleX(0.04); } to { transform: scaleX(1); } }

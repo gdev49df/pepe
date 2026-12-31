@@ -267,6 +267,8 @@ async fn get_steve_skin(state: State<'_, AppState>) -> Result<String, String> {
 // Start of the app
 // ---------------------------------------------------------------------------
 
+const INTERFACE_SCALE: f64 = 0.85;
+
 /// The small start window stays at least this long, so that it does not only flash.
 const SPLASH_TIME: Duration = Duration::from_millis(1800);
 
@@ -296,6 +298,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             app.manage(Started(std::time::Instant::now()));
+            // The whole interface is drawn a little smaller than its styles say.
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.set_zoom(INTERFACE_SCALE);
+            }
             // If the page fails to load, the launcher must still appear.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
