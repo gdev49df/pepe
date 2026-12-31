@@ -20,7 +20,21 @@
         "center": true,
         "decorations": false,
         "shadow": true,
-        "backgroundColor": "#050505"
+        "backgroundColor": "#050505",
+        "visible": false
+      },
+      {
+        "label": "splash",
+        "url": "splash.html",
+        "title": "ExLauncher",
+        "width": 420,
+        "height": 236,
+        "center": true,
+        "resizable": false,
+        "maximizable": false,
+        "decorations": false,
+        "shadow": true,
+        "backgroundColor": "#7d837e"
       }
     ],
     "security": {

@@ -267,11 +267,41 @@ async fn get_steve_skin(state: State<'_, AppState>) -> Result<String, String> {
 // Start of the app
 // ---------------------------------------------------------------------------
 
+/// The small start window stays at least this long, so that it does not only flash.
+const SPLASH_TIME: Duration = Duration::from_millis(1800);
+
+/// Closes the start window and shows the launcher. Safe to call twice.
+fn open_main_window(app: &tauri::AppHandle) {
+    let Some(splash) = app.get_webview_window("splash") else { return };
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.show();
+        let _ = main.set_focus();
+    }
+    let _ = splash.close();
+}
+
+/// Called by the main window when everything on it is ready.
+#[tauri::command]
+async fn splash_done(app: tauri::AppHandle, started: State<'_, Started>) -> Result<(), ()> {
+    tokio::time::sleep(SPLASH_TIME.saturating_sub(started.0.elapsed())).await;
+    open_main_window(&app);
+    Ok(())
+}
+
+struct Started(std::time::Instant);
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            app.manage(Started(std::time::Instant::now()));
+            // If the page fails to load, the launcher must still appear.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(10));
+                open_main_window(&handle);
+            });
             // The old folder name stays, so that nobody loses builds and worlds.
             let app_folder = app.path().data_dir()?.join("PepeLauncher");
             std::fs::create_dir_all(&app_folder)?;
@@ -298,6 +328,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            splash_done,
             get_settings,
             save_settings,
             open_folder,
