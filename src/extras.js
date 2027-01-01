@@ -424,8 +424,12 @@ const BACKGROUNDS = [
 const RARITY = { common: ["Обычный", 60, 3, 8], rare: ["Редкий", 25, 9, 18], epic: ["Эпический", 12, 19, 30], legendary: ["Легендарный", 3] };
 
 const between = (from, to) => from + Math.floor(Math.random() * (to - from + 1));
-// Won in gifts, or bought in the market (that list comes from our server).
+// While this is true, everybody has every background and nothing is sold.
+// Set it to false to bring back winning them in gifts and buying them in the market.
+const ALL_FREE = true;
+// Otherwise: won in gifts, or bought in the market (that list comes from our server).
 const ownedBackgrounds = () => {
+  if (ALL_FREE) return BACKGROUNDS;
   const ids = [...store.read("owned-backgrounds", []), ...store.read("bought-backgrounds", [])];
   return BACKGROUNDS.filter((item) => item.rarity === "free" || ids.includes(item.id));
 };
@@ -540,10 +544,10 @@ function drawMarket() {
       button.onclick = () => (mine ? chooseBackground(item.id) : buyBackground(item, button));
       return el(
         "article",
-        { className: `market-card ${item.rarity}` },
+        { className: `market-card ${ALL_FREE ? "free" : item.rarity}` },
         el("img", { src: `backgrounds/${item.id}.webp`, alt: "" }),
         el("strong", {}, item.name),
-        el("span", {}, item.rarity === "free" ? "Бесплатный" : RARITY[item.rarity][0]),
+        el("span", {}, ALL_FREE || item.rarity === "free" ? "Бесплатный" : RARITY[item.rarity][0]),
         button,
       );
     }),
@@ -552,6 +556,7 @@ function drawMarket() {
 
 async function openMarket() {
   drawMarket();
+  if (ALL_FREE) return;
   try {
     prices = (await invoke("shop_catalog")).prices ?? {};
     drawMarket();

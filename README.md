@@ -2,6 +2,8 @@
 
 ## Маркет
 
+Сейчас все фоны бесплатные (`ALL_FREE` в `src/extras.js`), оплату включать не нужно.
+
 Цены лежат в `worker/src/shop.js`. Чтобы включить оплату, запустите `worker/shop.bat`, вставьте два ключа кассы и укажите в настройках кассы callback URL, который покажет скрипт.
 
 A Minecraft launcher for Windows 11, made with Rust, Tauri v2 and plain HTML/CSS/JS.
