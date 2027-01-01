@@ -192,6 +192,7 @@ const showMyLevel = (smooth) => {
 };
 
 function drawPass() {
+  drawWardrobe();
   const ready = readyRewards();
   $("pass-badge").hidden = !ready;
   $("pass-badge").textContent = String(ready);
@@ -256,6 +257,48 @@ async function wear(reward, takeOff) {
   await setPresence();
   drawOwnLook();
   drawPass();
+}
+
+// ---------------------------------------------------------------------------
+// The wardrobe in the profile: everything I own, of this and earlier seasons
+// ---------------------------------------------------------------------------
+
+const WARDROBE = { badge: "Значки", frame: "Рамки", color: "Цвета ника", title: "Титулы", button: "Кнопка запуска" };
+
+function drawWardrobe() {
+  $("wardrobe").hidden = !me || !pass;
+  if (!me || !pass) return;
+  $("wardrobe-look").replaceChildren(
+    addFrame(el("span", { class: "avatar look-head" }, initial()), me.frame),
+    el("strong", {}, decorated(settings.username, me.name_color, me.badge)),
+    me.title ? el("span", { class: "title-tag" }, me.title) : "",
+    el("span", { class: "pass-launch look-launch", "data-skin": me.launch_skin ?? "" }, el("i", {}), "Запустить"),
+  );
+  if (!pass.owned.length) {
+    const open = el("button", { type: "button", class: "btn primary" }, "Открыть батл пасс");
+    open.onclick = () => openTab("pass");
+    return $("wardrobe-items").replaceChildren(el("p", { class: "hint" }, "Здесь появятся награды, которые вы заберёте в батл пассе."), open);
+  }
+  $("wardrobe-items").replaceChildren(
+    ...Object.entries(WARDROBE).flatMap(([kind, heading]) => {
+      const list = pass.owned.filter((item) => item.kind === kind);
+      if (!list.length) return [];
+      const chips = list.map((item) => {
+        const on = isWorn(item);
+        const chip = el(
+          "button",
+          { type: "button", class: `wear-chip ${on ? "worn" : ""}`, "aria-pressed": String(on), title: `${KIND_NAMES[kind]}: ${item.name}` },
+          // A title already shows its own name.
+          el("span", { class: "pass-preview" }, preview(item)),
+          kind === "title" ? null : el("strong", {}, item.name),
+          el("small", {}, on ? "Снять" : "Надеть"),
+        );
+        chip.onclick = () => guard(() => wear(item, on));
+        return chip;
+      });
+      return [el("h3", {}, heading), el("div", { class: "wear-list" }, ...chips)];
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------

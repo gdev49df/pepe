@@ -179,6 +179,11 @@ function openTab(name) {
   if (name === "profile") {
     openProfileTab();
     guard(loadStats);
+    // The wardrobe shows what the server says I own.
+    guard(async () => {
+      await connectFriends().catch(() => {});
+      await loadPass();
+    });
   }
   if (name === "rooms") openRoomsTab();
   if (name === "pass") openPassTab();

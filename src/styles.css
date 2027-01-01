@@ -1009,3 +1009,22 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .pass-main { gap: 8px; }
 .pass-nav .btn { min-height: 28px; }
 .pass-task { min-height: 46px; }
+
+/* The wardrobe in the profile. */
+#tab-profile .wardrobe { grid-column: 1 / -1; }
+.wardrobe-look { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; padding: 14px; border: 1px solid #2b2a32; border-radius: 14px; background: var(--card); }
+.wardrobe-look .look-head { width: 52px; height: 52px; font-size: 22px; }
+.wardrobe-look strong { font-size: 19px; }
+.wardrobe-look .title-tag { margin: 0; }
+.wardrobe-items { display: grid; gap: 6px; }
+.wardrobe-items .btn { justify-self: start; }
+.wardrobe-items h3 { font-size: 13px; color: var(--muted); }
+.wear-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.wear-chip { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 104px; min-height: 92px; padding: 8px 5px 6px; border: 1px solid #2f2e37; border-radius: 11px; background: var(--panel); }
+.wear-chip:hover { filter: brightness(1.18); }
+.wear-chip.worn { border-color: var(--good); box-shadow: inset 0 0 0 1px var(--good); }
+.wear-chip strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.wear-chip small { color: var(--muted); font-size: 10px; }
+.wear-chip.worn small { color: var(--good); }
+.wear-chip .title-tag { margin: 0; white-space: normal; text-align: center; line-height: 1.2; }
+.wear-chip .badge-art { width: 34px; height: 34px; margin: 0; }
