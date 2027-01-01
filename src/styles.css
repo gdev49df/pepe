@@ -775,3 +775,65 @@ nav, nav.panel { gap: 18px; padding-inline: 8px; }
 .market-card button { justify-content: center; }
 .market-card button { padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
 .market-card button.primary { background: #8a77f8; border-color: #8a77f8; color: #fff; }
+
+/* ---------- Finishing touches: calm flat surfaces, soft edges, one accent ---------- */
+:root { --card: #1e1d23; --edge: #2b2a32; --soft: 0 8px 24px rgb(0 0 0 / 0.28); --glow: 0 6px 18px rgb(138 119 248 / 0.32); }
+
+/* Surfaces */
+.setting, .person, .side-item, .build, .market-card, .room-hero, .room-host, .center-card, .account { border: 1px solid var(--edge); border-radius: 14px; }
+.side > .panel, main.panel { border: 1px solid #222127; border-radius: 14px; }
+.person, .side-item, .build, .market-card, .account { transition: translate 0.15s ease-out, border-color 0.2s, box-shadow 0.2s, background-color 0.2s; }
+:is(.person, .side-item, .build, .market-card):hover { border-color: #45424f; box-shadow: var(--soft); translate: 0 -1px; }
+
+/* Buttons and fields */
+.btn { border-radius: 10px; }
+.btn:not(.primary, .danger) { border: 1px solid var(--edge); }
+.btn.primary:not(:disabled), .market-card button.primary { box-shadow: var(--glow); }
+input:not([type="range"], [type="checkbox"]), textarea, select { border: 1px solid var(--edge); border-radius: 10px; transition: border-color 0.2s, box-shadow 0.2s; }
+input:not([type="range"], [type="checkbox"]):focus, textarea:focus, select:focus { border-color: var(--acc); box-shadow: 0 0 0 3px rgb(138 119 248 / 0.18); outline: none; }
+
+/* Top bar and tabs */
+.nav-item { transition: background-color 0.2s, color 0.2s, translate 0.15s ease-out; }
+.nav-item:not([aria-current]):hover { background: var(--card); translate: 0 -1px; }
+.nav-item[aria-current] { box-shadow: var(--glow); }
+.header-account .avatar { border-radius: 9px; }
+.balance { color: #b9acff; font-weight: 600; }
+.gift:not(.waiting) { border: 1px solid #6d5fd0; border-radius: 10px; color: #d9d2ff; box-shadow: var(--glow); }
+
+/* Titles */
+main h1:not(.mc-name) { letter-spacing: -0.01em; }
+.side h2 svg { color: var(--acc); }
+
+/* Nick plate */
+.mc-name { padding: 7px 24px 9px; border: 1px solid #3a3845; border-bottom: 3px solid var(--acc); border-radius: 10px; background: rgb(28 27 33 / 0.92); color: #fff; box-shadow: var(--soft); }
+
+/* Home */
+.launch-button { border-radius: 14px; box-shadow: var(--glow), inset 0 -3px 0 rgb(0 0 0 / 0.22); }
+.version-menu { border: 1px solid var(--edge); border-radius: 14px; box-shadow: var(--soft); }
+
+/* Market */
+.market-card { padding: 8px; background: var(--card); }
+.market-card img { border-radius: 10px; transition: scale 0.25s ease-out; }
+.market-card strong { padding: 2px 4px 0; font-size: 14px; }
+.market-card span { align-self: flex-start; margin: 0 4px; padding: 2px 9px; border-radius: 20px; background: rgb(183 156 255 / 0.13); font-weight: 600; }
+.market-card.legendary span { background: rgb(255 200 87 / 0.13); }
+.market-card.legendary:hover { border-color: #8d7038; }
+.market-card.epic:hover { border-color: #6d5aa8; }
+.market-card button { margin-top: 4px; padding: 9px; border-color: var(--edge); border-radius: 10px; font-weight: 600; }
+
+/* Profile in two columns, settings in a readable width */
+#tab-profile:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-content: start; align-items: start; gap: 14px; }
+#tab-profile > h1, #profile-guest { grid-column: 1 / -1; }
+#tab-profile .profile-card { max-width: none; margin-top: 0; }
+#tab-settings > h1, #tab-settings > form, #tab-settings > .version { width: 100%; max-width: 760px; margin-inline: auto; }
+
+/* Notes, dialogs, AI suggestions */
+.toast { border-color: var(--edge); border-left: 3px solid var(--good); }
+.toast.bad { border-left-color: var(--danger); }
+dialog { border-color: #3a3845; border-radius: 16px; }
+.tab:not([hidden]) { animation: rise 0.18s ease-out; }
+@keyframes rise { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tab:not([hidden]) { animation: none; } * { transition: none !important; } }
+#toasts { top: 116px; bottom: auto; }
+#tab-profile:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 860px; margin-inline: auto; }
+.message-actions { top: -26px; }
