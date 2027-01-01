@@ -1,6 +1,7 @@
 // ExLauncher: AI Assistant and rooms. The Groq key lives only here, as the secret
 // GROQ_API_KEY, so players never see it and never need one of their own.
 
+import { handleShop } from "./shop.js";
 import { handlePanel } from "./panel.js";
 import { handleRooms } from "./rooms.js";
 
@@ -146,6 +147,7 @@ The player's current setup: ${version ? `Minecraft ${version}, mod loader: ${loa
 }
 
 export { Panel } from "./panel.js";
+export { Shop } from "./shop.js";
 export { Lobby, Room } from "./rooms.js";
 
 export default {
@@ -159,6 +161,10 @@ export default {
       // Rooms have their own counter, so that they do not use up the AI questions.
       const ip = `room:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
       return handleRooms(request, env, url, () => overLimit(env, ip));
+    }
+    if (url.pathname.startsWith("/shop/")) {
+      const ip = `shop:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
+      return handleShop(request, env, url, () => overLimit(env, ip));
     }
     if (request.method !== "POST" || url.pathname !== "/chat") {
       return json({ error: "not_found" }, 404);

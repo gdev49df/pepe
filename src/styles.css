@@ -762,3 +762,16 @@ nav, nav.panel { gap: 18px; padding-inline: 8px; }
 
 /* Keeps the character (z-index below zero) above the background picture of this tab. */
 #tab-play { isolation: isolate; }
+
+/* Market */
+#tab-market { overflow: auto; }
+.market-head h2 { margin: 0; }
+.market-head p { margin: 4px 0 14px; color: var(--muted); }
+.market-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.market-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line, #302d33); border-radius: 12px; }
+.market-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
+.market-card span { font-size: 12px; color: #b79cff; }
+.market-card.legendary span { color: #ffc857; }
+.market-card button { justify-content: center; }
+.market-card button { padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.market-card button.primary { background: #8a77f8; border-color: #8a77f8; color: #fff; }

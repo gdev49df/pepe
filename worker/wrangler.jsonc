@@ -11,12 +11,15 @@
       { "name": "ROOMS", "class_name": "Room" },
       { "name": "LOBBY", "class_name": "Lobby" },
       // The picture chosen on the admin page.
-      { "name": "PANEL", "class_name": "Panel" }
+      { "name": "PANEL", "class_name": "Panel" },
+      // Orders of the market.
+      { "name": "SHOP", "class_name": "Shop" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Room", "Lobby"] },
-    { "tag": "v2", "new_sqlite_classes": ["Panel"] }
+    { "tag": "v2", "new_sqlite_classes": ["Panel"] },
+    { "tag": "v3", "new_sqlite_classes": ["Shop"] }
   ],
   // Not more than 10 questions a minute from one internet address.
   "ratelimits": [

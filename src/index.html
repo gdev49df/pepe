@@ -53,6 +53,7 @@
       <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
       <symbol id="i-max" viewBox="0 0 24 24"><path d="M5 5h14v14H5z" /></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+      <symbol id="i-market" viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6zM9 8V6a3 3 0 016 0v2" /></symbol>
       <symbol id="i-rooms" viewBox="0 0 24 24"><path d="M4 21V4h11v17M2 21h20M15 8h5v13M11.500 12.500v.1" /></symbol>
       <symbol id="i-cube" viewBox="0 0 24 24"><path class="cube-top" d="M12 2l9 5-9 5-9-5z" /><path class="cube-left" d="M3 7l9 5v10l-9-5z" /><path class="cube-right" d="M21 7l-9 5v10l9-5z" /></symbol>
     </svg>
@@ -88,6 +89,7 @@
       <button class="nav-item" data-tab="friends" aria-label="Друзья"><svg><use href="#i-friends" /></svg><span id="friends-badge" class="badge" hidden></span></button>
       <button class="nav-item" data-tab="mods" aria-label="Моды"><svg><use href="#i-mods" /></svg></button>
       <button class="nav-item" data-tab="rooms" aria-label="Комнаты"><svg><use href="#i-rooms" /></svg><span id="rooms-badge" class="dot online" hidden></span></button>
+      <button class="nav-item" data-tab="market" aria-label="Маркет"><svg><use href="#i-market" /></svg></button>
       <button class="nav-item" data-tab="ai" aria-label="ИИ-помощник"><svg><use href="#i-ai" /></svg></button>
       <span class="spacer"></span>
       <button class="nav-item" data-tab="profile" aria-label="Мой профиль"><svg><use href="#i-profile" /></svg></button>
@@ -313,6 +315,14 @@
         </section>
 
         <!-- ============ AI ============ -->
+        <section id="tab-market" class="tab" hidden>
+          <div class="market-head">
+            <h2>Маркет</h2>
+            <p>Фоны для главной страницы. Покупка остаётся на вашем аккаунте друзей.</p>
+          </div>
+          <div id="market-list" class="market-list"></div>
+        </section>
+
         <section id="tab-ai" class="tab ai" hidden>
           <aside class="ai-history" aria-label="История чатов">
             <h2 class="ai-title">ИИ-помощник</h2>

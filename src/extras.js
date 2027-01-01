@@ -419,7 +419,11 @@ const BACKGROUNDS = [
 const RARITY = { common: ["Обычный", 60, 3, 8], rare: ["Редкий", 25, 9, 18], epic: ["Эпический", 12, 19, 30], legendary: ["Легендарный", 3] };
 
 const between = (from, to) => from + Math.floor(Math.random() * (to - from + 1));
-const ownedBackgrounds = () => BACKGROUNDS.filter((item) => store.read("owned-backgrounds", []).includes(item.id));
+// Won in gifts, or bought in the market (that list comes from our server).
+const ownedBackgrounds = () => {
+  const ids = [...store.read("owned-backgrounds", []), ...store.read("bought-backgrounds", [])];
+  return BACKGROUNDS.filter((item) => ids.includes(item.id));
+};
 
 /** What one gift holds: its rarity and either roubles or a background the player does not have yet. */
 function rollGift() {
@@ -448,6 +452,109 @@ $("home-background").addEventListener("change", () => {
   store.write("home-background", $("home-background").value);
   showHomeBackground();
 });
+
+// ---------------------------------------------------------------------------
+// The market: buying backgrounds
+// ---------------------------------------------------------------------------
+
+let prices = {};
+let waiting = null; // the timer that looks for a payment
+
+/** The login token of the friends account, or null. */
+async function accountToken() {
+  await connectFriends().catch(() => {});
+  if (!db || !me) return null;
+  const { data } = await db.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+function chooseBackground(id) {
+  store.write("home-background", id);
+  showHomeBackground();
+  drawMarket();
+}
+
+async function buyBackground(item, button) {
+  button.disabled = true;
+  try {
+    const token = await accountToken();
+    if (!token) {
+      toast("Чтобы покупать, войдите в аккаунт на вкладке «Друзья».", true);
+      return openTab("friends");
+    }
+    await invoke("shop_buy", { token, item: item.id });
+    toast("Открыл страницу оплаты в браузере. После оплаты фон появится сам.");
+    waitForPayment();
+  } catch (error) {
+    toast(errorText(error), true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/** Asks the server what this account has bought. */
+async function loadBought() {
+  const token = await accountToken();
+  const before = store.read("bought-backgrounds", []);
+  if (!token) return;
+  const { items } = await invoke("shop_owned", { token });
+  store.write("bought-backgrounds", items);
+  const fresh = BACKGROUNDS.find((item) => items.includes(item.id) && !before.includes(item.id));
+  if (fresh && waiting) {
+    stopWaiting();
+    store.write("home-background", fresh.id);
+    toast(`Куплено: фон «${fresh.name}».`);
+  }
+  showHomeBackground();
+  drawMarket();
+}
+
+function stopWaiting() {
+  clearInterval(waiting);
+  waiting = null;
+}
+
+function waitForPayment() {
+  stopWaiting();
+  const until = Date.now() + 15 * 60 * 1000;
+  waiting = setInterval(() => {
+    if (Date.now() > until) return stopWaiting();
+    loadBought().catch(() => {});
+  }, 10_000);
+}
+
+function drawMarket() {
+  const owned = ownedBackgrounds();
+  const chosen = store.read("home-background", "");
+  $("market-list").replaceChildren(
+    ...BACKGROUNDS.map((item) => {
+      const mine = owned.includes(item);
+      const price = prices[item.id] ? ` · ${prices[item.id]} ₽` : "";
+      const button = el("button", { className: mine ? "" : "primary" }, mine ? (chosen === item.id ? "Стоит на главной" : "Поставить") : `Купить${price}`);
+      button.disabled = mine && chosen === item.id;
+      button.onclick = () => (mine ? chooseBackground(item.id) : buyBackground(item, button));
+      return el(
+        "article",
+        { className: `market-card ${item.rarity}` },
+        el("img", { src: `backgrounds/${item.id}.webp`, alt: "" }),
+        el("strong", {}, item.name),
+        el("span", {}, RARITY[item.rarity][0]),
+        button,
+      );
+    }),
+  );
+}
+
+async function openMarket() {
+  drawMarket();
+  try {
+    prices = (await invoke("shop_catalog")).prices ?? {};
+    drawMarket();
+    await loadBought();
+  } catch {
+    /* without a connection the cards stay, and buying says what is wrong */
+  }
+}
 
 const giftWait = () => Math.max(0, store.read("gift-at", 0) + GIFT_EVERY_MS - Date.now());
 
