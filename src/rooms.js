@@ -64,7 +64,7 @@ function drawFriendsNow() {
   });
   $("friends-now").replaceChildren(
     ...active.map(({ profile }) =>
-      el("div", { class: "now-item" }, playerPicture(profile), el("span", {}, el("strong", {}, profile.username), statusOf(profile).text), joinButton(profile)),
+      el("div", { class: "now-item" }, playerPicture(profile), el("span", {}, el("strong", {}, nameOf(profile)), statusOf(profile).text), joinButton(profile)),
     ),
   );
   if (!active.length) $("friends-now").append(el("p", { class: "hint" }, "Никто из друзей сейчас не играет."));
@@ -94,7 +94,7 @@ function drawHomeFriends() {
         "div",
         { class: `home-friend ${server ? "on-server" : ""}` },
         playerPicture(profile),
-        el("strong", { title: profile.username }, profile.username),
+        el("strong", { title: profile.username }, nameOf(profile)),
         el("small", { title: text }, text),
         joinButton(profile),
       );
@@ -210,7 +210,7 @@ $("room-port").addEventListener("input", drawRoomSteps);
 // ----- Friends on this page -----
 
 const roomRow = (profile, text, button) =>
-  el("div", { class: "room-row" }, playerPicture(profile), el("span", {}, el("strong", {}, profile.username), el("small", {}, text)), button);
+  el("div", { class: "room-row" }, playerPicture(profile), el("span", {}, el("strong", {}, nameOf(profile)), el("small", {}, text)), button);
 
 /** Rooms of friends before a room is open; whom to invite after that. */
 function drawRoomFriends() {

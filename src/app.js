@@ -181,6 +181,7 @@ function openTab(name) {
     guard(loadStats);
   }
   if (name === "rooms") openRoomsTab();
+  if (name === "pass") openPassTab();
   if (name === "friends") openFriendsTab();
   if (name === "ai") scrollDown($("ai-messages"));
   if (name === "settings") fillSettingsForm();
@@ -355,14 +356,13 @@ function showCharacter() {
 
 function drawAccounts() {
   const name = settings.username;
-  $("profile-name").textContent = name;
   ownAvatar($("profile-avatar"), name);
   showCharacter();
   drawSkins();
 
   $("account-name").textContent = name;
   $("account-title").textContent = name;
-  $("home-nick").textContent = name;
+  drawOwnLook();
   $("account-remove").disabled = settings.accounts.length < 2;
   $("account-list").replaceChildren(
     ...settings.accounts.map((account) =>
@@ -898,6 +898,7 @@ let crashLog = "";
 function gameExited(result) {
   const buildId = settings.buildId;
   guard(loadStats);
+  loadPass().catch(() => {});
   if (!result.crashed) {
     toast(result.message);
     return;
@@ -1780,6 +1781,7 @@ async function startSocial(userId) {
     }
   }, HEARTBEAT_MS);
   showMyStatus();
+  loadPass().catch(() => {});
 }
 
 async function stopSocial() {
@@ -1798,6 +1800,8 @@ async function stopSocial() {
   drawFriendsNow();
   showBadge();
   showMyStatus();
+  drawOwnLook();
+  loadPass().catch(() => {});
 }
 
 // ----- My status -----
@@ -1822,6 +1826,7 @@ async function setPresence(state) {
   if (!data) return;
   clockDifference = Date.parse(data.updated_at) - Date.now();
   if (me?.id === data.id) me = data;
+  drawOwnLook();
   if (currentTab === "profile") drawProfile();
   if (state !== "offline") await sendActivity();
 }
@@ -1895,10 +1900,10 @@ async function loadPictures() {
 /** A player's own picture, or the head of the Minecraft skin. */
 function playerPicture(profile) {
   const own = pictures.get(profile.id)?.image;
-  if (!own) return avatar(profile.username);
+  if (!own) return addFrame(avatar(profile.username), profile.frame);
   const box = el("span", { class: "avatar photo" });
   setPicture(box, own, profile.username);
-  return box;
+  return addFrame(box, profile.frame);
 }
 
 // 1 hour in the game gives level 2, 8 hours level 5, 50 hours level 11.
@@ -1970,7 +1975,7 @@ function friendRow({ friendshipId, profile }) {
       "button",
       { class: "person-main", title: "Открыть чат", onclick: () => startChat(profile.id) },
       picture,
-      el("span", {}, el("strong", {}, profile.username), el("span", { class: "level" }, `ур. ${levelOf(profile)}`), el("span", { class: `status ${status.kind}` }, status.text)),
+      el("span", {}, el("strong", {}, nameOf(profile)), el("span", { class: "level" }, `ур. ${levelOf(profile)}`), titleOf(profile), el("span", { class: `status ${status.kind}` }, status.text)),
       count ? el("span", { class: "badge" }, String(count)) : null,
     ),
     joinButton(profile),
@@ -2097,7 +2102,7 @@ function startChat(friendId) {
     $("chat-emoji").hidden = true;
     $("chat-messages").replaceChildren(el("div", { class: "empty" }, "Загружаю сообщения..."));
   }
-  $("chat-name").textContent = friend.profile.username;
+  $("chat-name").replaceChildren(nameOf(friend.profile), titleOf(friend.profile) ?? "");
   $("chat-avatar").replaceChildren(playerPicture(friend.profile));
   showFriendsView("social");
   loadChat(friendId);
