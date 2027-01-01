@@ -5,7 +5,6 @@ import { DurableObject } from "cloudflare:workers";
 
 // Prices in roubles. Change them here and deploy again.
 const ITEMS = {
-  camp: ["Лагерь у озера", 149],
   lighthouse: ["Маяк на закате", 149],
   balloons: ["Воздушные шары", 149],
   sakura: ["Цветущий сад", 149],

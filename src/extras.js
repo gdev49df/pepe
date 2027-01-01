@@ -405,7 +405,12 @@ const GIFT_EVERY_MS = 24 * 60 * 60 * 1000;
 // Home page backgrounds that a gift can give; the picture is src/backgrounds/<id>.webp.
 // When all of one rarity are won, legendary gifts stop dropping and epic ones give roubles.
 const BACKGROUNDS = [
-  { id: "camp", name: "Лагерь у озера", rarity: "epic" },
+  { id: "camp", name: "Лагерь у озера", rarity: "free" },
+  // Free for everybody: never sold and never in gifts.
+  { id: "gate", name: "Врата подземелья", rarity: "free" },
+  { id: "nether", name: "Незер", rarity: "free" },
+  { id: "guardian", name: "Страж пещеры", rarity: "free" },
+  { id: "valley", name: "Лунная долина", rarity: "free" },
   { id: "lighthouse", name: "Маяк на закате", rarity: "epic" },
   { id: "castle", name: "Ночной замок", rarity: "legendary" },
   { id: "balloons", name: "Воздушные шары", rarity: "epic" },
@@ -422,7 +427,7 @@ const between = (from, to) => from + Math.floor(Math.random() * (to - from + 1))
 // Won in gifts, or bought in the market (that list comes from our server).
 const ownedBackgrounds = () => {
   const ids = [...store.read("owned-backgrounds", []), ...store.read("bought-backgrounds", [])];
-  return BACKGROUNDS.filter((item) => ids.includes(item.id));
+  return BACKGROUNDS.filter((item) => item.rarity === "free" || ids.includes(item.id));
 };
 
 /** What one gift holds: its rarity and either roubles or a background the player does not have yet. */
@@ -538,7 +543,7 @@ function drawMarket() {
         { className: `market-card ${item.rarity}` },
         el("img", { src: `backgrounds/${item.id}.webp`, alt: "" }),
         el("strong", {}, item.name),
-        el("span", {}, RARITY[item.rarity][0]),
+        el("span", {}, item.rarity === "free" ? "Бесплатный" : RARITY[item.rarity][0]),
         button,
       );
     }),
