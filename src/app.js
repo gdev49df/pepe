@@ -153,7 +153,10 @@ function openTab(name) {
   }
   for (const tab of document.querySelectorAll(".tab")) tab.hidden = tab.id !== `tab-${name}`;
   showSidePanel();
-  if (name === "builds") guard(loadBuilds);
+  if (name === "builds") {
+    guard(loadBuilds);
+    if (!versions.length) loadVersions().then(showBuilds).catch(() => {});
+  }
   if (name === "mods") guard(loadBuilds).then(refreshMods);
   if (name === "accounts") drawAccounts();
   if (name === "profile") {
@@ -237,7 +240,7 @@ $("stars-switch").addEventListener("click", () => {
   drawSky();
 });
 
-const ACCENTS = [["#6246e3", "Фиолетовый"], ["#3358d4", "Синий"], ["#0f7a55", "Зелёный"], ["#c2410c", "Оранжевый"], ["#be185d", "Розовый"]];
+const ACCENTS = [["#8a77f8", "Фиолетовый"], ["#3358d4", "Синий"], ["#0f7a55", "Зелёный"], ["#c2410c", "Оранжевый"], ["#be185d", "Розовый"]];
 
 function showAccent() {
   const saved = store.read("accent", "");
@@ -351,6 +354,8 @@ function drawAccounts() {
   drawSkins();
 
   $("account-name").textContent = name;
+  $("account-title").textContent = name;
+  $("home-nick").textContent = name;
   $("account-remove").disabled = settings.accounts.length < 2;
   $("account-list").replaceChildren(
     ...settings.accounts.map((account) =>
@@ -358,7 +363,7 @@ function drawAccounts() {
         "button",
         { class: "account", "aria-pressed": String(account === name), onclick: () => chooseAccount(account) },
         avatar(account),
-        el("span", {}, el("strong", {}, account), el("small", {}, "Без пароля")),
+        el("span", {}, el("strong", {}, account)),
       ),
     ),
   );
@@ -461,13 +466,17 @@ $("account-form").addEventListener("submit", (event) => {
 });
 $("account-remove").addEventListener("click", () => {
   const name = settings.username;
-  askConfirm(`Удалить аккаунт ${name}?`, "Ник пропадёт только из лаунчера. Миры и сборки останутся.", "Удалить", () => {
+  askConfirm(`Выйти из аккаунта ${name}?`, "Ник пропадёт из списка. Миры и сборки останутся.", "Выйти", () => {
     settings.accounts = settings.accounts.filter((account) => account !== name);
     store.write(`skin-${name}`, "");
     chooseAccount(settings.accounts[0]);
   });
 });
 $("account-profile").addEventListener("click", () => openTab("profile"));
+$("open-skins").addEventListener("click", () => {
+  drawSkins();
+  $("skins-dialog").showModal();
+});
 $("copy-uuid").addEventListener("click", () => guard(async () => copyText(await invoke("get_offline_uuid", { username: settings.username }), "UUID скопирован.")));
 $("spin").addEventListener("click", () => {
   CharacterView.cam.spin = !CharacterView.cam.spin;
@@ -544,27 +553,63 @@ function showBuilds() {
   $("launch-label").textContent = launchLabel();
   $("launch-version").textContent = build ? describeVersion(build) : "";
 
-  $("side-builds").replaceChildren(
-    ...builds.map((item) =>
-      el(
-        "button",
-        { class: "build-tile", "aria-pressed": String(item === build), title: item.name, onclick: () => selectBuild(item.id) },
-        el("strong", {}, item.name),
-        el("span", { class: "hint" }, `${item.version} · ${LOADER_NAMES[item.loader]}`),
-      ),
-    ),
-  );
   for (const select of document.querySelectorAll(".build-select")) {
     select.replaceChildren(...builds.map((item) => el("option", { value: item.id }, item.name)));
     select.value = settings.buildId;
   }
-  $("build-count").textContent = builds.length ? String(builds.length) : "";
   const wanted = $("build-search").value.trim().toLowerCase();
-  const shown = builds.filter((item) => `${item.name} ${describeVersion(item)}`.toLowerCase().includes(wanted));
+  const fits = (text) => text.toLowerCase().includes(wanted);
+  const mine = builds.filter((item) => !isVersionBuild(item));
+  $("build-count").textContent = mine.length ? String(mine.length) : "";
   // The last played builds come first.
-  shown.sort((a, b) => played(b.id).last - played(a.id).last);
+  const shown = mine.filter((item) => fits(`${item.name} ${describeVersion(item)}`)).sort((a, b) => played(b.id).last - played(a.id).last);
   $("build-list").replaceChildren(...shown.map(buildCard));
-  if (!builds.length) $("build-list").append(el("div", { class: "empty" }, "Сборка — это отдельная игра со своей версией, модами и мирами. Пока нет ни одной."));
+  if (!mine.length) $("build-list").append(el("div", { class: "empty" }, "Своих сборок пока нет. Нажмите «создать сборку»."));
+
+  const ready = builds.filter(isVersionBuild);
+  const offered = popularVersions().filter((version) => !ready.some((item) => item.version === version.id));
+  $("version-cards").replaceChildren(
+    ...ready.filter((item) => fits(`${item.name} ${describeVersion(item)}`)).map(buildCard),
+    ...offered.filter((version) => fits(`Minecraft ${version.id}`)).slice(0, Math.max(0, 4 - ready.length)).map(versionCard),
+  );
+}
+
+/** A plain version taken from "Minecraft версии", not a build of the player's own. */
+const isVersionBuild = (build) => /^Minecraft \d/.test(build.name);
+
+function popularVersions() {
+  const wanted = [versions[0]?.id, "1.21.11", "1.21.4", "1.16.5"];
+  return [...new Set(wanted)].map((id) => versions.find((version) => version.id === id)).filter(Boolean);
+}
+
+function versionCard({ id, loaders }) {
+  const loader = loaders.includes("fabric") ? "fabric" : "vanilla";
+  const create = () => guard(async () => {
+    const build = await invoke("create_build", { name: `Minecraft ${id}`, version: id, loader });
+    await loadBuilds();
+    selectBuild(build.id);
+    openTab("play");
+  });
+  return el(
+    "article",
+    { class: "build" },
+    el(
+      "div",
+      { class: "build-head" },
+      el("span", { class: "cube" }, icon("cube")),
+      el("div", { class: "build-title" }, el("strong", {}, `Minecraft ${id}`), el("span", { class: "tag" }, describeVersion({ loader, version: id }))),
+    ),
+    el("p", { class: "hint" }, "Ещё не создана"),
+    el("button", { class: "card-open", "aria-label": `Выбрать Minecraft ${id}`, onclick: create }),
+  );
+}
+
+function ago(time) {
+  if (!time) return "ещё не играли";
+  const minutes = Math.max(1, Math.floor((Date.now() / 1000 - time) / 60));
+  if (minutes < 60) return `Играли: ${minutes} мин назад`;
+  if (minutes < 1440) return `Играли: ${Math.floor(minutes / 60)} ч назад`;
+  return `Играли: ${Math.floor(minutes / 1440)} дн назад`;
 }
 
 function buildCard(build) {
@@ -572,10 +617,9 @@ function buildCard(build) {
     selectBuild(build.id);
     openTab("mods");
   };
-  const play = () => {
+  const choose = () => {
     selectBuild(build.id);
     openTab("play");
-    launch();
   };
   return el(
     "article",
@@ -593,13 +637,14 @@ function buildCard(build) {
         ["trash", "Удалить", () => deleteBuild(build), true],
       ]),
     ),
-    el("span", { class: "build-mods" }, icon("mods"), `${describeContent(build)} · ${hours(played(build.id).seconds)}`),
     el(
       "div",
-      { class: "build-actions" },
-      el("button", { class: "btn primary", disabled: launchState !== "idle", onclick: play }, icon("play"), "Играть"),
-      el("button", { class: "btn", title: "Управление: моды, копии, ускорение", "aria-label": `Управление: ${build.name}`, onclick: () => guard(() => openManager(build)) }, icon("settings")),
+      { class: "build-stats" },
+      el("span", {}, `Время в игре: ${hours(played(build.id).seconds)}`),
+      el("span", {}, ago(played(build.id).last)),
+      el("span", {}, describeContent(build)),
     ),
+    el("button", { class: "card-open", "aria-label": `Выбрать ${build.name}`, onclick: choose }),
   );
 }
 
@@ -784,14 +829,11 @@ let playingVersion = ""; // Minecraft version of the running build
 let playedBuild = ""; // the build that was started last
 
 $("play-add-mods").addEventListener("click", () => openTab("mods"));
-$("build-strip").addEventListener("wheel", (event) => {
-  event.preventDefault();
-  $("build-strip").scrollLeft += event.deltaY || event.deltaX;
-}, { passive: false });
+$("open-versions").addEventListener("click", () => openFolder("root"));
 $("open-game-folder").addEventListener("click", () => openFolder("game"));
 
 const LAUNCH_LABELS = { downloading: "Загрузка...", launching: "Запускаю...", playing: "В игре" };
-const launchLabel = () => LAUNCH_LABELS[launchState] ?? (builds.length ? "Играть" : "Создать сборку");
+const launchLabel = () => LAUNCH_LABELS[launchState] ?? (currentBuild() ? `Запустить ${currentBuild().name}` : "Создать сборку");
 
 function showProgress(percent, file = "", size = "") {
   const active = percent !== null;
@@ -1267,15 +1309,15 @@ const today = () => new Date().toLocaleDateString("ru");
 
 function aiLeft() {
   const saved = store.read("ai-used", {});
-  return AI_PER_DAY - (saved.day === today() ? saved.count : 0);
+  return AI_PER_DAY + giftBonus() - (saved.day === today() ? saved.count : 0);
 }
 
 function showAiLeft() {
-  $("ai-left").textContent = `Осталось ${Math.max(0, aiLeft())} из ${AI_PER_DAY} сегодня`;
+  $("ai-left").textContent = `Осталось ${Math.max(0, aiLeft())} из ${AI_PER_DAY + giftBonus()} сегодня`;
 }
 
 function countAiAnswer() {
-  store.write("ai-used", { day: today(), count: AI_PER_DAY - aiLeft() + 1 });
+  store.write("ai-used", { day: today(), count: AI_PER_DAY + giftBonus() - aiLeft() + 1 });
   showAiLeft();
 }
 
@@ -1961,6 +2003,7 @@ function showBadge() {
   const count = incoming.length + Object.values(unread).reduce((sum, value) => sum + value, 0);
   $("friends-badge").hidden = !count;
   $("friends-badge").textContent = count > 99 ? "99+" : String(count);
+  showBell();
 }
 
 async function acceptRequest(id, name) {
@@ -2272,6 +2315,7 @@ async function start() {
   drawAiChat();
   openTab("play");
   drawHomeFriends();
+  showGift();
 
   await Promise.all([
     listen("launch-status", (event) => showLaunchStatus(event.payload)),

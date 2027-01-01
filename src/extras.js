@@ -401,3 +401,65 @@ async function analyzeCrash(buildId, log) {
     ),
   );
 }
+
+// ---------------------------------------------------------------------------
+// The daily gift (5 more questions to the AI) and the bell
+// ---------------------------------------------------------------------------
+
+const GIFT_EVERY_MS = 24 * 60 * 60 * 1000;
+const GIFT_QUESTIONS = 5;
+
+const giftWait = () => Math.max(0, store.read("gift-at", 0) + GIFT_EVERY_MS - Date.now());
+
+/** Questions from gifts opened today. */
+function giftBonus() {
+  const saved = store.read("gift-bonus", {});
+  return saved.day === today() ? saved.count : 0;
+}
+
+function showGift() {
+  const wait = giftWait();
+  const minutes = Math.ceil(wait / 60_000);
+  $("gift").textContent = wait ? `Следующий ${Math.floor(minutes / 60)}ч ${minutes % 60}м` : "Открыть подарок";
+  $("gift").classList.toggle("waiting", Boolean(wait));
+  showBell();
+}
+
+$("gift").addEventListener("click", () => {
+  if (giftWait()) return toast("Подарок можно открыть раз в сутки.");
+  store.write("gift-bonus", { day: today(), count: giftBonus() + GIFT_QUESTIONS });
+  store.write("gift-at", Date.now());
+  showGift();
+  showAiLeft();
+  toast(`В подарке ${GIFT_QUESTIONS} вопросов ИИ-помощнику на сегодня.`);
+});
+
+function notifications() {
+  const list = [];
+  if (incoming.length) list.push([`Заявки в друзья: ${incoming.length}`, () => openTab("friends")]);
+  const messages = Object.values(unread).reduce((sum, value) => sum + value, 0);
+  if (messages) list.push([`Новые сообщения: ${messages}`, () => openTab("friends")]);
+  if (!giftWait()) list.push(["Подарок готов", () => $("gift").click()]);
+  return list;
+}
+
+function showBell() {
+  $("bell-dot").hidden = !notifications().length;
+}
+
+function closeBell() {
+  $("bell-menu").hidden = true;
+  $("bell").setAttribute("aria-expanded", "false");
+}
+
+$("bell").addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (!$("bell-menu").hidden) return closeBell();
+  const items = notifications().map(([text, action]) => el("button", { onclick: action }, text));
+  $("bell-menu").replaceChildren(...(items.length ? items : [el("p", { class: "hint" }, "Новых уведомлений нет.")]));
+  $("bell-menu").hidden = false;
+  $("bell").setAttribute("aria-expanded", "true");
+});
+document.addEventListener("click", closeBell);
+document.addEventListener("keydown", (event) => event.key === "Escape" && closeBell());
+setInterval(showGift, 30_000);

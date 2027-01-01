@@ -82,8 +82,7 @@ function drawHomeFriends() {
   }
   const list = friends.map((friend) => ({ profile: friend.profile, status: statusOf(friend.profile) }));
   list.sort((a, b) => (a.status.kind ? 0 : 1) - (b.status.kind ? 0 : 1) || a.profile.username.localeCompare(b.profile.username));
-  const online = list.filter((item) => item.status.kind).length;
-  if (online) $("home-online").textContent = `${online} в сети`;
+  $("home-online").textContent = `${list.filter((item) => item.status.kind).length} Онлайн`;
   box.replaceChildren(
     ...list.map(({ profile, status }) => {
       const server = status.kind === "playing" && status.text.startsWith("Играет на ") ? status.text.slice("Играет на ".length) : "";
@@ -92,7 +91,8 @@ function drawHomeFriends() {
         "div",
         { class: `home-friend ${server ? "on-server" : ""}` },
         playerPicture(profile),
-        el("span", {}, el("strong", {}, profile.username), el("small", { title: text }, text)),
+        el("strong", { title: profile.username }, profile.username),
+        el("small", { title: text }, text),
         joinButton(profile),
       );
     }),
