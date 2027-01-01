@@ -882,7 +882,7 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .pass-info > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .pass-info h1 { font-size: 19px; }
 .pass-board { display: flex; min-width: 0; border: 1px solid #2b2a32; border-radius: 14px; background: var(--card); overflow: hidden; }
-.pass-labels { display: grid; grid-template-rows: 108px 28px 108px; width: 122px; flex: none; border-right: 1px solid #2b2a32; }
+.pass-labels { display: grid; grid-template-rows: 100px 26px 100px; width: 122px; flex: none; border-right: 1px solid #2b2a32; }
 .pass-labels > div { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 12px; }
 .pass-labels > div.premium { grid-row: 3; }
 .pass-labels small { color: var(--muted); }
@@ -891,19 +891,21 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .pass-labels .btn { min-height: 36px; padding: 0 6px; font-size: 12px; }
 .pass-track { display: flex; flex: 1; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; outline-offset: -3px; }
 .pass-track::-webkit-scrollbar { height: 8px; }
-.pass-step { display: grid; grid-template-rows: 108px 28px 108px; justify-items: center; width: 108px; flex: none; }
+.pass-step { display: grid; grid-template-rows: 100px 26px 100px; justify-items: center; width: 108px; flex: none; }
 .pass-step > b { position: relative; display: grid; place-items: center; align-self: center; width: 26px; height: 26px; border-radius: 50%; background: var(--hover); color: var(--muted); font-size: 12px; z-index: 0; }
 .pass-step > b::before { content: ""; position: absolute; left: -41px; top: 11px; width: 41px; height: 4px; background: var(--hover); z-index: -1; box-shadow: 67px 0 0 var(--hover); }
 .pass-step.done > b { background: var(--acc); color: #fff; }
 .pass-step.done > b::before { background: var(--acc); box-shadow: 67px 0 0 var(--acc); }
 .pass-step.now > b { outline: 2px solid var(--acc); color: #fff; }
-.pass-card, .pass-empty { align-self: center; width: 98px; height: 98px; border-radius: 11px; }
+.pass-card, .pass-empty { align-self: center; width: 98px; height: 92px; border-radius: 11px; }
 .pass-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 5px 5px; border: 1px solid #2f2e37; background: var(--panel); }
 .pass-card.premium { border-color: #4a4030; background: #1f1c19; }
 .pass-preview { display: grid; place-items: center; flex: 1; width: 100%; min-height: 0; }
 .pass-card strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .pass-card small { color: var(--muted); font-size: 10px; }
-.pass-card.locked .pass-preview { opacity: 0.5; }
+.pass-card { position: relative; }
+.pass-card.locked::after { content: ""; position: absolute; right: 7px; top: 10px; width: 9px; height: 7px; border-radius: 2px; background: var(--muted); }
+.pass-card.locked::before { content: ""; position: absolute; right: 9px; top: 5px; width: 3px; height: 4px; border: 1px solid var(--muted); border-bottom: 0; border-radius: 3px 3px 0 0; }
 .pass-card.ready { border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); }
 .pass-card.ready small { padding: 1px 9px; border-radius: 8px; background: var(--acc); color: #fff; font-weight: 700; }
 .pass-card.claimed small { color: #b9acff; }
@@ -976,3 +978,34 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .launch-button:disabled { background: var(--hover); }
 @media (prefers-reduced-motion: reduce) { .name-look, .framed::before { animation: none !important; } }
 .now-item { padding-left: 5px; }
+
+/* Rewards stand out: a light behind the picture, gold for premium, every tenth level is special. */
+.pass-card .pass-preview { background: radial-gradient(closest-side, rgb(138 119 248 / 0.22), transparent); }
+.pass-card.premium .pass-preview { background: radial-gradient(closest-side, rgb(255 201 92 / 0.24), transparent); }
+.pass-card.premium { border-color: #6b5730; background: linear-gradient(180deg, #2a2318, #1d1a17); }
+.pass-card:hover { filter: brightness(1.18); }
+.pass-step.big .pass-card { border-width: 2px; border-color: #ffd479; }
+.pass-step.big > b { background: #ffd479; color: #2a2110; }
+.pass-track { position: relative; cursor: grab; user-select: none; scrollbar-width: none; }
+.pass-track::-webkit-scrollbar { display: none; }
+.pass-track.dragging, .pass-track.dragging * { cursor: grabbing; }
+.pass-nav { display: flex; align-items: center; gap: 8px; }
+.pass-nav .btn { min-width: 38px; min-height: 32px; padding: 0 12px; }
+.pass-nav .btn:disabled { opacity: 0.35; }
+.pass-nav input { flex: 1; min-width: 0; accent-color: var(--acc); }
+.badge-art { width: 1.05em; height: 1.05em; margin-left: 5px; vertical-align: -0.14em; shape-rendering: crispEdges; flex: none; stroke: none; }
+.pass-card .badge-art, .pass-dialog-list .badge-art { width: 34px; height: 34px; margin: 0; }
+.look-dialog { width: 340px; text-align: center; }
+.look-stage { display: grid; justify-items: center; gap: 10px; margin: 12px 0; padding: 18px; border: 1px solid #2b2a32; border-radius: 14px; background: var(--card); }
+.look-stage strong { font-size: 20px; }
+.look-stage .title-tag { margin: 0; }
+.look-head { width: 72px; height: 72px; font-size: 30px; }
+.look-launch { padding: 10px 26px 10px 14px; font-size: 14px; }
+.look-buttons { display: flex; gap: 8px; }
+.look-buttons .btn { flex: 1; }
+.nc-sky { color: #6ec6ff; }
+.nc-rose { color: #ff9ac0; }
+.fr-oak { --ring: repeating-conic-gradient(#8a5a2e 0 30deg, #c08a4e 30deg 60deg); }
+.pass-main { gap: 8px; }
+.pass-nav .btn { min-height: 28px; }
+.pass-task { min-height: 46px; }

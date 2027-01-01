@@ -352,6 +352,12 @@
               </div>
               <div id="pass-track" class="pass-track" tabindex="0" aria-label="Уровни пропуска"></div>
             </div>
+            <div class="pass-nav">
+              <button id="pass-prev" type="button" class="btn" aria-label="Назад по уровням">‹</button>
+              <input id="pass-slider" type="range" min="0" max="1000" value="0" aria-label="Прокрутка уровней">
+              <button id="pass-next" type="button" class="btn" aria-label="Вперёд по уровням">›</button>
+              <button id="pass-here" type="button" class="btn">Мой уровень</button>
+            </div>
             <h2>Задания на сегодня <span class="hint">и 10 опыта за каждую минуту в игре, до 3 часов в день</span></h2>
             <div id="pass-tasks" class="pass-tasks"></div>
           </div>
@@ -487,6 +493,18 @@
       </aside>
     </div>
 
+    <dialog id="look-dialog" class="look-dialog">
+      <form method="dialog">
+        <small id="look-kind" class="hint"></small>
+        <h2 id="look-name"></h2>
+        <div id="look-stage" class="look-stage"></div>
+        <p id="look-note" class="hint"></p>
+        <div class="look-buttons">
+          <button class="btn">Закрыть</button>
+          <button id="look-action" type="button" class="btn primary"></button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="pass-dialog" aria-labelledby="pass-dialog-title">
       <h2 id="pass-dialog-title">Премиум-пропуск</h2>
       <div id="pass-dialog-list" class="pass-dialog-list"></div>

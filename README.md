@@ -50,4 +50,4 @@ Set its password once: `npx.cmd wrangler secret put ADMIN_PASSWORD` in the folde
 
 ## Боевой пропуск
 
-Сезоны, уровни, награды и цена лежат в таблицах `pass_seasons` и `pass_rewards` (`supabase/pass.sql`). Оплату премиума ведёт функция `supabase/functions/pass`: ей нужны два секрета, `PAY_API_KEY` и `PAY_SECRET` (Supabase → Edge Functions → Secrets), а в настройках кассы callback URL `https://wwiiqzqsvgenpxcxibyh.supabase.co/functions/v1/pass/webhook`.
+Награды: рамки, цвета ника, значки у ника, титулы и виды кнопки запуска. Сезоны, уровни, награды и цена лежат в таблицах `pass_seasons` и `pass_rewards` (`supabase/pass.sql`). Оплату премиума ведёт функция `supabase/functions/pass`: ей нужны два секрета, `PAY_API_KEY` и `PAY_SECRET` (Supabase → Edge Functions → Secrets), а в настройках кассы callback URL `https://wwiiqzqsvgenpxcxibyh.supabase.co/functions/v1/pass/webhook`.

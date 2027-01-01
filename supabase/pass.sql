@@ -79,55 +79,64 @@ alter table public.profiles
   add column if not exists frame text,
   add column if not exists name_color text,
   add column if not exists title text,
-  add column if not exists launch_skin text;
+  add column if not exists launch_skin text,
+  add column if not exists badge text;
 
 insert into public.pass_seasons (id, name, starts_at, ends_at, price)
 values (1, 'Зима', '2027-01-01 00:00+05', '2027-03-01 00:00+05', 299)
 on conflict (id) do nothing;
 
+alter table public.pass_rewards drop constraint if exists pass_rewards_kind_check;
+alter table public.pass_rewards add constraint pass_rewards_kind_check check (kind in ('roubles', 'frame', 'color', 'title', 'button', 'badge'));
+
 insert into public.pass_rewards (season, level, premium, kind, item, name, amount) values
   (1,1,false,'title','newcomer','Новичок зимы',0),
-  (1,3,false,'roubles','','20 ₽',20),
+  (1,3,false,'badge','snowflake','Снежинка',0),
+  (1,5,false,'title','icebreaker','Ледокол',0),
   (1,6,false,'color','frost','Иней',0),
-  (1,9,false,'roubles','','30 ₽',30),
+  (1,9,false,'badge','apple','Яблоко',0),
+  (1,10,false,'color','sky','Небо',0),
   (1,12,false,'frame','snow','Снежинка',0),
-  (1,15,false,'roubles','','40 ₽',40),
+  (1,15,false,'badge','pickaxe','Кирка',0),
+  (1,17,false,'title','polar','Полярник',0),
   (1,18,false,'title','villager','Снежный житель',0),
-  (1,21,false,'roubles','','50 ₽',50),
+  (1,21,false,'color','rose','Роза',0),
+  (1,23,false,'badge','heart','Сердце',0),
   (1,24,false,'button','ice','Лёд',0),
-  (1,27,false,'roubles','','60 ₽',60),
+  (1,27,false,'frame','oak','Дубовая',0),
+  (1,29,false,'title','legend','Легенда севера',0),
   (1,30,false,'frame','veteran','Ветеран зимы',0),
   (1,1,true,'frame','icy','Ледяная',0),
-  (1,2,true,'title','icebreaker','Ледокол',0),
+  (1,2,true,'badge','sword','Меч',0),
   (1,3,true,'color','turquoise','Бирюза',0),
   (1,4,true,'button','frostbite','Мороз',0),
-  (1,5,true,'title','keeper','Хранитель тепла',0),
+  (1,5,true,'badge','potion','Зелье',0),
   (1,6,true,'color','sunset','Закат',0),
   (1,7,true,'frame','pine','Хвойная',0),
-  (1,8,true,'title','polar','Полярник',0),
+  (1,8,true,'badge','bomb','Динамит',0),
   (1,9,true,'color','mint','Мята',0),
   (1,10,true,'button','aurora','Северное сияние',0),
-  (1,11,true,'title','tamer','Укротитель вьюги',0),
+  (1,11,true,'badge','ghost','Призрак',0),
   (1,12,true,'frame','garland','Гирлянда',0),
   (1,13,true,'color','lavender','Лаванда',0),
-  (1,14,true,'title','nightwatch','Ночной страж',0),
+  (1,14,true,'badge','diamond','Алмаз',0),
   (1,15,true,'frame','crystal','Кристалл',0),
   (1,16,true,'color','lava','Лава',0),
   (1,17,true,'button','ember','Уголёк',0),
-  (1,18,true,'title','leopard','Снежный барс',0),
+  (1,18,true,'badge','fire','Огонь',0),
   (1,19,true,'color','gold','Золото',0),
   (1,20,true,'frame','glow','Сияние',0),
-  (1,21,true,'title','lord','Повелитель льда',0),
+  (1,21,true,'badge','crown','Корона',0),
   (1,22,true,'button','gold','Золото',0),
   (1,23,true,'color','neon','Неон',0),
   (1,24,true,'frame','stars','Звёздная ночь',0),
-  (1,25,true,'title','legend','Легенда севера',0),
+  (1,25,true,'badge','skull','Череп',0),
   (1,26,true,'color','aurora','Северное сияние',0),
   (1,27,true,'button','night','Звёздная ночь',0),
   (1,28,true,'frame','flame','Пламя',0),
   (1,29,true,'color','rainbow','Радуга',0),
   (1,30,true,'frame','crown','Корона зимы',0)
-on conflict (season, level, premium) do nothing;
+on conflict (season, level, premium) do update set kind = excluded.kind, item = excluded.item, name = excluded.name, amount = excluded.amount;
 
 -- ---------------------------------------------------------------------------
 -- Experience
@@ -260,7 +269,7 @@ as $$
 declare
   value text := null;
 begin
-  if auth.uid() is null or what not in ('frame', 'color', 'title', 'button') then raise exception 'bad request'; end if;
+  if auth.uid() is null or what not in ('frame', 'color', 'title', 'button', 'badge') then raise exception 'bad request'; end if;
   if coalesce(which, '') <> '' then
     -- Titles are stored as text, so that every launcher version can show them.
     select case when r.kind = 'title' then r.name else r.item end into value
@@ -272,7 +281,8 @@ begin
     frame = case when what = 'frame' then value else frame end,
     name_color = case when what = 'color' then value else name_color end,
     title = case when what = 'title' then value else title end,
-    launch_skin = case when what = 'button' then value else launch_skin end
+    launch_skin = case when what = 'button' then value else launch_skin end,
+    badge = case when what = 'badge' then value else badge end
   where id = auth.uid();
 end;
 $$;
@@ -296,7 +306,8 @@ begin
         frame = case when p.frame in (select item from public.pass_rewards where season = o.season and premium and kind = 'frame') then null else frame end,
         name_color = case when p.name_color in (select item from public.pass_rewards where season = o.season and premium and kind = 'color') then null else name_color end,
         title = case when p.title in (select name from public.pass_rewards where season = o.season and premium and kind = 'title') then null else title end,
-        launch_skin = case when p.launch_skin in (select item from public.pass_rewards where season = o.season and premium and kind = 'button') then null else launch_skin end
+        launch_skin = case when p.launch_skin in (select item from public.pass_rewards where season = o.season and premium and kind = 'button') then null else launch_skin end,
+        badge = case when p.badge in (select item from public.pass_rewards where season = o.season and premium and kind = 'badge') then null else badge end
       where id = o.user_id;
     end if;
   elsif new_status = 'paid' and o.status in ('new', 'closed') and paid_amount = o.amount then

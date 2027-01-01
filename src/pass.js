@@ -7,8 +7,8 @@ const TASKS = [
   { title: "15 минут в игре, пока играет друг", xp: 200, goal: 15, done: (day) => Math.floor(day.together / 60), unit: "мин" },
   { title: "Написать другу в чате", xp: 100, goal: 1, done: (day) => (day.wrote ? 1 : 0), unit: "" },
 ];
-const KINDS = { frame: ["рамка", "рамки", "рамок"], color: ["цвет ника", "цвета ника", "цветов ника"], title: ["титул", "титула", "титулов"], button: ["вид кнопки запуска", "вида кнопки запуска", "видов кнопки запуска"] };
-const WORN = { frame: "frame", color: "name_color", title: "title", button: "launch_skin" };
+const KINDS = { badge: ["значок у ника", "значка у ника", "значков у ника"], frame: ["рамка", "рамки", "рамок"], color: ["цвет ника", "цвета ника", "цветов ника"], button: ["вид кнопки запуска", "вида кнопки запуска", "видов кнопки запуска"] };
+const WORN = { frame: "frame", color: "name_color", title: "title", button: "launch_skin", badge: "badge" };
 
 let pass = null; // the answer of pass_state
 let passTimer = null; // looks for a payment
@@ -21,7 +21,42 @@ let passTimer = null; // looks for a payment
 const look = (prefix, item) => (/^[a-z]{1,20}$/.test(item ?? "") ? `${prefix}-${item}` : "");
 
 const colored = (text, item) => el("span", { class: `name-look ${look("nc", item)}` }, text);
-const nameOf = (profile) => colored(profile.username, profile.name_color);
+// Pixel pictures shown next to the nick, 8×8. Each letter is a colour of BADGE_INK.
+const BADGES = {
+  snowflake: ["...w....", ".w.w.w..", "..www...", "wwwbwww.", "..www...", ".w.w.w..", "...w....", "........"],
+  apple: ["....g...", "...n....", ".rr.rr..", "rwrrrrr.", "rrrrrrr.", "rrrrrrr.", ".rrrrr..", "..r.r..."],
+  pickaxe: [".ssss...", "....sss.", ".....ns.", "....n.s.", "...n..s.", "..n.....", ".n......", "n......."],
+  heart: [".rr..rr.", "rwrrrrrr", "rrrrrrrr", "rrrrrrrr", ".rrrrrr.", "..rrrr..", "...rr...", "........"],
+  sword: ["......bb", ".....bwb", "....bwb.", "y..bwb..", ".yybb...", "..yy....", ".n.yy...", "n......."],
+  potion: ["..nn....", "..ww....", "..ww....", ".wppw...", "wppwpw..", "wppppw..", "wppppw..", ".wwww..."],
+  bomb: [".....y..", "....o...", "...s....", ".kkkk...", "kkwkkk..", "kwkkkk..", "kkkkkk..", ".kkkk..."],
+  ghost: ["..wwww..", ".wwwwww.", "wwkwwkww", "wwkwwkww", "wwwwwwww", "wwwwwwww", "wwwwwwww", "w.ww.w.w"],
+  diamond: ["........", ".bbbbbb.", "bwwbbbbb", "bbwbbbbb", ".bbbbbb.", "..bbbb..", "...bb...", "........"],
+  fire: ["...o....", "...oo...", "..ooo.o.", ".ooyooo.", "ooyyyoo.", "ooywyyo.", ".oywwyo.", "..oyyo.."],
+  crown: ["........", "y..yy..y", "yy.yy.yy", "yyyyyyyy", "yryybyyr", "yyyyyyyy", "oooooooo", "........"],
+  skull: [".wwwwww.", "wwwwwwww", "wkkwwkkw", "wkkwwkkw", "wwwkkwww", ".wwwwww.", ".w.ww.w.", "........"],
+};
+const BADGE_INK = { w: "#f4f7ff", b: "#52c7ff", g: "#5fd07f", n: "#9a6a3c", r: "#ff5a6a", s: "#aab3c5", y: "#ffd35c", o: "#ff8a2e", p: "#c774ff", k: "#454352" };
+
+function badgePicture(item) {
+  if (!Object.hasOwn(BADGES, item ?? "")) return null;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 8 8");
+  svg.setAttribute("class", "badge-art");
+  BADGES[item].forEach((row, y) =>
+    [...row].forEach((ink, x) => {
+      if (ink === ".") return;
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      for (const [name, value] of Object.entries({ x, y, width: 1.03, height: 1.03, fill: BADGE_INK[ink] })) dot.setAttribute(name, value);
+      svg.append(dot);
+    }),
+  );
+  return svg;
+}
+
+/** A nick with its colour and badge. */
+const decorated = (text, color, item) => el("span", { class: "nick" }, colored(text, color), badgePicture(item) ?? "");
+const nameOf = (profile) => decorated(profile.username, profile.name_color, profile.badge);
 const titleOf = (profile) => (profile.title ? el("span", { class: "title-tag" }, profile.title.slice(0, 40)) : null);
 
 function addFrame(box, item) {
@@ -34,8 +69,8 @@ function addFrame(box, item) {
 /** My own frame, name colour and launch button. */
 function drawOwnLook() {
   addFrame($("profile-avatar"), me?.frame);
-  $("profile-name").replaceChildren(colored(settings.username, me?.name_color));
-  $("home-nick").replaceChildren(colored(settings.username, me?.name_color));
+  $("profile-name").replaceChildren(decorated(settings.username, me?.name_color, me?.badge));
+  $("home-nick").replaceChildren(decorated(settings.username, me?.name_color, me?.badge));
   $("launch").dataset.skin = look("x", me?.launch_skin).slice(2);
 }
 
@@ -66,27 +101,30 @@ async function openPassTab() {
   await connectFriends().catch(() => {});
   await guard(loadPass);
   // Show the level where the player is now.
-  $("pass-track").querySelector(".now")?.scrollIntoView({ inline: "center", block: "nearest" });
+  showMyLevel(false);
+  drawScroll();
 }
 
+const initial = () => (settings.username || "?").charAt(0).toUpperCase();
+
 function preview(reward) {
-  if (reward.kind === "roubles") return giftPicture("common");
-  if (reward.kind === "frame") return addFrame(el("span", { class: "avatar pass-head" }, (settings.username || "?").charAt(0).toUpperCase()), reward.item);
+  if (reward.kind === "badge") return badgePicture(reward.item);
+  if (reward.kind === "frame") return addFrame(el("span", { class: "avatar pass-head" }, initial()), reward.item);
   if (reward.kind === "color") return el("span", { class: "pass-nick" }, colored(settings.username, reward.item));
   if (reward.kind === "title") return el("span", { class: "title-tag" }, reward.name);
   return el("span", { class: "pass-launch", "data-skin": reward.item }, el("i", {}), "Запустить");
 }
 
-const KIND_NAMES = { roubles: "Рубли", frame: "Рамка", color: "Цвет ника", title: "Титул", button: "Кнопка" };
+const KIND_NAMES = { badge: "Значок", frame: "Рамка", color: "Цвет ника", title: "Титул", button: "Кнопка" };
 
-const isWorn = (reward) => reward.kind !== "roubles" && Boolean(me?.[WORN[reward.kind]]) && me[WORN[reward.kind]] === (reward.kind === "title" ? reward.name : reward.item);
+const isWorn = (reward) => Boolean(me?.[WORN[reward.kind]]) && me[WORN[reward.kind]] === (reward.kind === "title" ? reward.name : reward.item);
 
 function rewardCard(reward) {
   if (!reward) return el("span", { class: "pass-empty" });
   const claimed = isClaimed(reward);
   const ready = isReady(reward);
   const worn = claimed && isWorn(reward);
-  const state = worn ? "Надето" : claimed ? (reward.kind === "roubles" ? "Получено" : "Надеть") : ready ? "Забрать" : KIND_NAMES[reward.kind];
+  const state = worn ? "Надето" : claimed ? "Надеть" : ready ? "Забрать" : KIND_NAMES[reward.kind];
   const button = el(
     "button",
     { type: "button", class: `pass-card ${reward.premium ? "premium" : ""} ${worn ? "worn" : claimed ? "claimed" : ready ? "ready" : "locked"}`, title: `${KIND_NAMES[reward.kind]}: ${reward.name}` },
@@ -97,12 +135,61 @@ function rewardCard(reward) {
   );
   button.onclick = () => {
     if (ready) return guard(claimRewards);
-    if (claimed && reward.kind !== "roubles") return guard(() => wear(reward, worn));
-    if (reward.premium && !pass.premium) return openPassDialog();
-    if (!claimed) toast(`Откроется на уровне ${reward.level}.`);
+    openLook(reward);
   };
   return button;
 }
+
+// ---------------------------------------------------------------------------
+// Trying a reward on
+// ---------------------------------------------------------------------------
+
+/** Shows how I would look with the reward, on top of what I wear now. */
+function openLook(reward) {
+  const worn = { frame: me?.frame, color: me?.name_color, title: me?.title, button: me?.launch_skin, badge: me?.badge };
+  worn[reward.kind] = reward.kind === "title" ? reward.name : reward.item;
+  const claimed = isClaimed(reward);
+  const on = claimed && isWorn(reward);
+  $("look-kind").textContent = `${KIND_NAMES[reward.kind]} · уровень ${reward.level} · ${reward.premium ? "премиум" : "бесплатно"}`;
+  $("look-name").textContent = reward.name;
+  $("look-stage").replaceChildren(
+    addFrame(el("span", { class: "avatar look-head" }, initial()), worn.frame),
+    el("strong", {}, decorated(settings.username, worn.color, worn.badge)),
+    worn.title ? el("span", { class: "title-tag" }, worn.title) : "",
+    el("span", { class: "pass-launch look-launch", "data-skin": worn.button ?? "" }, el("i", {}), "Запустить"),
+  );
+  const locked = reward.premium && !pass.premium;
+  $("look-note").textContent = claimed ? "Награда ваша." : locked ? "Эта награда входит в премиум-пропуск." : `Откроется на уровне ${reward.level}.`;
+  const action = $("look-action");
+  action.hidden = !claimed && !(locked && pass.active);
+  action.textContent = claimed ? (on ? "Снять" : "Надеть") : `Купить за ${priceText()}`;
+  action.onclick = () => {
+    $("look-dialog").close();
+    if (claimed) return guard(() => wear(reward, on));
+    openPassDialog();
+  };
+  $("look-dialog").showModal();
+}
+
+// ---------------------------------------------------------------------------
+// Moving along the levels: arrows, the slider, the wheel and dragging
+// ---------------------------------------------------------------------------
+
+const track = () => $("pass-track");
+
+function drawScroll() {
+  const room = track().scrollWidth - track().clientWidth;
+  const at = room > 0 ? track().scrollLeft / room : 0;
+  $("pass-slider").value = String(Math.round(at * 1000));
+  $("pass-prev").disabled = at <= 0.001;
+  $("pass-next").disabled = at >= 0.999;
+}
+
+const turnPage = (side) => track().scrollBy({ left: side * Math.max(track().clientWidth - 108, 108), behavior: "smooth" });
+const showMyLevel = (smooth) => {
+  const step = track().querySelector(".now");
+  if (step) track().scrollTo({ left: step.offsetLeft - (track().clientWidth - step.offsetWidth) / 2, behavior: smooth ? "smooth" : "auto" });
+};
 
 function drawPass() {
   const ready = readyRewards();
@@ -134,10 +221,11 @@ function drawPass() {
     ...Array.from({ length: pass.levels }, (_, index) => {
       const number = index + 1;
       const now = number === Math.min(level + 1, pass.levels);
-      return el("div", { class: `pass-step ${number <= level ? "done" : ""} ${now ? "now" : ""}` }, rewardCard(find(number, false)), el("b", {}, String(number)), rewardCard(find(number, true)));
+      return el("div", { class: `pass-step ${number <= level ? "done" : ""} ${now ? "now" : ""} ${number % 10 === 0 ? "big" : ""}` }, rewardCard(find(number, false)), el("b", {}, String(number)), rewardCard(find(number, true)));
     }),
   );
   $("pass-track").scrollLeft = scroll;
+  drawScroll();
 
   $("pass-tasks").replaceChildren(
     ...TASKS.map((task) => {
@@ -158,13 +246,9 @@ const priceText = () => `${Number(pass.price).toLocaleString("ru")} ₽`;
 
 async function claimRewards() {
   const count = readyRewards();
-  const won = dataOf(await db.rpc("pass_claim"));
-  if (won) {
-    store.write("roubles", roubles() + won);
-    showRoubles();
-  }
+  dataOf(await db.rpc("pass_claim"));
   await loadPass();
-  toast(`Получено наград: ${count}.${won ? ` Из них +${won} ₽.` : ""} Нажмите на награду, чтобы надеть её.`);
+  toast(`Получено наград: ${count}. Нажмите на награду, чтобы надеть её.`);
 }
 
 async function wear(reward, takeOff) {
@@ -219,11 +303,44 @@ $("pass-pay").addEventListener("click", () =>
     }
   }),
 );
-// The mouse wheel turns the levels sideways.
-$("pass-track").addEventListener("wheel", (event) => {
+$("pass-prev").addEventListener("click", () => turnPage(-1));
+$("pass-next").addEventListener("click", () => turnPage(1));
+$("pass-here").addEventListener("click", () => showMyLevel(true));
+$("pass-slider").addEventListener("input", () => {
+  track().scrollLeft = ($("pass-slider").value / 1000) * (track().scrollWidth - track().clientWidth);
+});
+track().addEventListener("scroll", drawScroll, { passive: true });
+window.addEventListener("resize", () => pass && drawScroll());
+track().addEventListener("wheel", (event) => {
   if (event.deltaX || !event.deltaY) return;
   event.preventDefault();
-  $("pass-track").scrollLeft += event.deltaY;
+  track().scrollLeft += event.deltaY;
 }, { passive: false });
+
+// Dragging with the mouse; a drag must not press the card under it.
+let drag = null;
+let dragged = false;
+track().addEventListener("pointerdown", (event) => {
+  dragged = false;
+  if (event.button === 0 && event.pointerType === "mouse") drag = { x: event.clientX, left: track().scrollLeft };
+});
+window.addEventListener("pointermove", (event) => {
+  if (!drag) return;
+  if (!(event.buttons & 1)) return (drag = null);
+  const moved = event.clientX - drag.x;
+  if (Math.abs(moved) > 5) dragged = true;
+  if (dragged) track().scrollLeft = drag.left - moved;
+  track().classList.toggle("dragging", dragged);
+});
+window.addEventListener("pointerup", () => {
+  drag = null;
+  track().classList.remove("dragging");
+});
+track().addEventListener("click", (event) => {
+  if (!dragged) return;
+  dragged = false;
+  event.stopPropagation();
+  event.preventDefault();
+}, true);
 // The time in the game gives experience, so the numbers are renewed now and then.
 setInterval(() => me && loadPass().catch(() => {}), 5 * 60_000);
