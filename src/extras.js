@@ -430,6 +430,45 @@ function showGift() {
   showBell();
 }
 
+// Pixel pictures on the open cards: o outline, d shade, m middle, l light, w shine.
+const GIFT_ART = {
+  common: ["....oooo....", "..oowwlloo..", ".owlmmmmmdo.", ".olmllllmdo.", "owmlddddmmdo", "olmldmmlmmdo", "olmldmmlmmdo", "ommldlllmmdo", ".ommmmmmmdo.", ".ommmmmmddo.", "..ooddddoo..", "....oooo...."],
+  rare: ["............", "..oooooooo..", ".owwllmmmdo.", "owllwllmmmdo", "olllwllmmddo", "oddddddddddo", ".olmllllmdo.", "..olmllmdo..", "...olmmdo...", "....olmo....", ".....oo.....", "............"],
+  epic: [".....oo.....", "....owlo....", "oo..olmo..oo", "owoowllmoomo", "olwolllmommo", "owlllllmmmmo", "olllwllmmmdo", "ollwwwlmmmdo", "olllwllmmmdo", "oddddddddddo", "ollllmmmmmdo", "oooooooooooo"],
+};
+const GIFT_INK = {
+  common: { o: "#3b2a1c", d: "#8f5a32", m: "#c98a4f", l: "#eab67c", w: "#fff0d6" },
+  rare: { o: "#17304f", d: "#2f74c0", m: "#4fa3ee", l: "#8fd0ff", w: "#f2fbff" },
+  epic: { o: "#2f1a55", d: "#7645c9", m: "#9f72f2", l: "#cdb2ff", w: "#fff6c9" },
+};
+
+function giftPicture(kind) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 12 12");
+  svg.setAttribute("class", "gift-art");
+  GIFT_ART[kind].forEach((row, y) =>
+    [...row].forEach((ink, x) => {
+      if (ink === ".") return;
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      for (const [name, value] of Object.entries({ x, y, width: 1.02, height: 1.02, fill: GIFT_INK[kind][ink] })) dot.setAttribute(name, value);
+      svg.append(dot);
+    }),
+  );
+  return svg;
+}
+
+/** One card: the patterned back with the logo, and an empty face for the prize. */
+function giftCard(cards, index) {
+  const emblem = document.querySelector(".brand .logo").cloneNode(true);
+  const button = el(
+    "button",
+    { type: "button", className: "gift-card", "aria-label": `Карточка ${index + 1}`, onclick: () => takeGift(cards, index) },
+    el("span", { className: "gift-inner" }, el("span", { className: "gift-back" }, emblem), el("span", { className: "gift-face" })),
+  );
+  button.style.setProperty("--n", index);
+  return button;
+}
+
 // Three cards lie face down and the player takes one. They are kept until one is
 // taken, so closing the window does not deal new ones.
 $("gift").addEventListener("click", () => {
@@ -441,7 +480,8 @@ $("gift").addEventListener("click", () => {
   }
   $("gift-title").textContent = "Выберите одну карточку";
   $("gift-close").textContent = "Позже";
-  $("gift-cards").replaceChildren(...cards.map((card, index) => el("button", { type: "button", className: "gift-card", "aria-label": `Карточка ${index + 1}`, onclick: () => takeGift(cards, index) }, "?")));
+  $("gift-cards").classList.remove("done");
+  $("gift-cards").replaceChildren(...cards.map((_, index) => giftCard(cards, index)));
   $("gift-dialog").showModal();
 });
 
@@ -457,8 +497,10 @@ function takeGift(cards, chosen) {
     const kind = Object.keys(RARITY).find((key) => RARITY[key][0] === card.title) ?? "common";
     button.disabled = true;
     button.className = `gift-card open ${kind}${index === chosen ? " chosen" : ""}`;
-    button.replaceChildren(el("strong", {}, `+${card.roubles} ₽`), el("span", {}, card.title));
+    button.setAttribute("aria-label", `${card.title}: +${card.roubles} ₽`);
+    button.querySelector(".gift-face").append(el("small", {}, card.title), giftPicture(kind), el("strong", {}, `+${card.roubles} ₽`));
   });
+  $("gift-cards").classList.add("done");
   $("gift-title").textContent = `${title} подарок: +${won} ₽`;
   $("gift-close").textContent = "Забрать";
   showGift();
