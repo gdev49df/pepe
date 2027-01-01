@@ -402,31 +402,52 @@ async function analyzeCrash(buildId, log) {
 // ---------------------------------------------------------------------------
 
 const GIFT_EVERY_MS = 24 * 60 * 60 * 1000;
-// Home page backgrounds that a gift can give: { id: "name", file: "backgrounds/name.webp", name: "Название" }.
-// While the list is empty, legendary gifts do not drop and epic ones give roubles.
-const BACKGROUNDS = [];
+// Home page backgrounds that a gift can give; the picture is src/backgrounds/<id>.webp.
+// When all of one rarity are won, legendary gifts stop dropping and epic ones give roubles.
+const BACKGROUNDS = [
+  { id: "camp", name: "Лагерь у озера", rarity: "epic" },
+  { id: "lighthouse", name: "Маяк на закате", rarity: "epic" },
+  { id: "castle", name: "Ночной замок", rarity: "legendary" },
+  { id: "balloons", name: "Воздушные шары", rarity: "epic" },
+  { id: "sakura", name: "Цветущий сад", rarity: "epic" },
+  { id: "autumn", name: "Осенний домик", rarity: "epic" },
+  { id: "moon", name: "Высадка на Луне", rarity: "legendary" },
+  { id: "newyear", name: "Новогодняя деревня", rarity: "legendary" },
+  { id: "pirates", name: "Пиратский корабль", rarity: "legendary" },
+  { id: "jungle", name: "Водопад в джунглях", rarity: "epic" },
+];
 const RARITY = { common: ["Обычный", 60, 3, 8], rare: ["Редкий", 25, 9, 18], epic: ["Эпический", 12, 19, 30], legendary: ["Легендарный", 3] };
 
 const between = (from, to) => from + Math.floor(Math.random() * (to - from + 1));
-const newBackgrounds = () => BACKGROUNDS.filter((item) => !store.read("owned-backgrounds", []).includes(item.id));
+const ownedBackgrounds = () => BACKGROUNDS.filter((item) => store.read("owned-backgrounds", []).includes(item.id));
 
-/** What one gift holds: its rarity and either roubles or a background. */
+/** What one gift holds: its rarity and either roubles or a background the player does not have yet. */
 function rollGift() {
-  const left = newBackgrounds();
-  const kinds = Object.keys(RARITY).filter((kind) => kind !== "legendary" || left.length);
+  const owned = ownedBackgrounds();
+  const left = (rarity) => BACKGROUNDS.filter((item) => item.rarity === rarity && !owned.includes(item));
+  const kinds = Object.keys(RARITY).filter((kind) => kind !== "legendary" || left(kind).length);
   let point = Math.random() * kinds.reduce((sum, kind) => sum + RARITY[kind][1], 0);
   const kind = kinds.find((item) => (point -= RARITY[item][1]) < 0) ?? kinds[0];
   const [title, , from, to] = RARITY[kind];
-  const background = left.length && (kind === "legendary" || (kind === "epic" && Math.random() < 0.5)) ? left[between(0, left.length - 1)] : null;
+  const choice = left(kind);
+  const background = choice.length && (kind === "legendary" || Math.random() < 0.5) ? choice[between(0, choice.length - 1)] : null;
   return { title, background, roubles: background ? 0 : between(from, to) };
 }
 
-/** The last won background lies behind the character on the home page. */
+/** The chosen background lies behind the character on the home page. */
 function showHomeBackground() {
-  const id = store.read("home-background", "");
-  const found = BACKGROUNDS.find((item) => item.id === id);
-  $("tab-play").style.background = found ? `url("${found.file}") center / cover` : "";
+  const owned = ownedBackgrounds();
+  const found = owned.find((item) => item.id === store.read("home-background", ""));
+  $("tab-play").style.background = found ? `url("backgrounds/${found.id}.webp") center / cover` : "";
+  const select = $("home-background");
+  select.replaceChildren(el("option", { value: "" }, "Без фона"), ...owned.map((item) => el("option", { value: item.id }, item.name)));
+  select.value = found?.id ?? "";
+  select.disabled = !owned.length;
 }
+$("home-background").addEventListener("change", () => {
+  store.write("home-background", $("home-background").value);
+  showHomeBackground();
+});
 
 const giftWait = () => Math.max(0, store.read("gift-at", 0) + GIFT_EVERY_MS - Date.now());
 
