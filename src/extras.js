@@ -457,52 +457,93 @@ function giftPicture(kind) {
   return svg;
 }
 
-/** One card: the patterned back with the logo, and an empty face for the prize. */
-function giftCard(cards, index) {
-  const emblem = document.querySelector(".brand .logo").cloneNode(true);
-  const button = el(
+const SVG = "http://www.w3.org/2000/svg";
+
+/** One card: a back with the letter of the logo, and an empty face for the prize. */
+function giftCard(index) {
+  const mark = document.createElementNS(SVG, "svg");
+  mark.setAttribute("viewBox", "6 5 20 22");
+  mark.setAttribute("class", "gift-mark");
+  for (const [shade, d] of LOGO) {
+    if (shade !== "w") continue;
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    mark.append(path);
+  }
+  return el(
     "button",
-    { type: "button", className: "gift-card", "aria-label": `Карточка ${index + 1}`, onclick: () => takeGift(cards, index) },
-    el("span", { className: "gift-inner" }, el("span", { className: "gift-back" }, emblem), el("span", { className: "gift-face" })),
+    { type: "button", className: "gift-card", style: `--n:${index}`, "aria-label": `Карточка ${index + 1}`, onclick: () => takeGift(index) },
+    el(
+      "span",
+      { className: "gift-inner" },
+      el("span", { className: "gift-side gift-back" }, mark, el("span", { className: "gift-pill" })),
+      el("span", { className: "gift-side gift-face" }),
+    ),
   );
-  button.style.setProperty("--n", index);
-  return button;
 }
+
+/** 12:35:43 until the next gift. */
+function giftClock() {
+  const seconds = Math.ceil(giftWait() / 1000);
+  return [seconds / 3600, (seconds / 60) % 60, seconds % 60].map((part) => String(Math.floor(part)).padStart(2, "0")).join(":");
+}
+
+/** The line above the cards and the plates on the closed ones; runs every second. */
+function tickGift() {
+  const wait = giftWait();
+  if (wait) $("gift-note").replaceChildren("На сегодня всё — ", el("b", {}, `новая через ${giftClock()}`));
+  else $("gift-note").replaceChildren("Выберите ", el("b", {}, "одну из трёх"));
+  for (const card of $("gift-cards").children) {
+    if (card.classList.contains("open")) continue;
+    card.disabled = Boolean(wait);
+    card.querySelector(".gift-pill").textContent = wait ? `Через ${giftClock()}` : "Открыть";
+  }
+}
+
+let giftTimer = null;
 
 // Three cards lie face down and the player takes one. They are kept until one is
 // taken, so closing the window does not deal new ones.
 $("gift").addEventListener("click", () => {
-  if (giftWait()) return toast("Подарок можно открыть раз в сутки.");
+  $("gift-cards").classList.remove("done");
+  $("gift-cards").replaceChildren(...[0, 1, 2].map(giftCard));
+  tickGift();
+  clearInterval(giftTimer);
+  giftTimer = setInterval(tickGift, 1000);
+  $("gift-dialog").showModal();
+});
+$("gift-dialog").addEventListener("close", () => clearInterval(giftTimer));
+$("gift-dialog").addEventListener("click", (event) => {
+  if (event.target === $("gift-dialog")) $("gift-dialog").close();
+});
+
+/** What lies on the table now. */
+function giftCards() {
   let cards = store.read("gift-cards", null);
   if (!Array.isArray(cards) || cards.length !== 3) {
     cards = [rollGift(), rollGift(), rollGift()];
     store.write("gift-cards", cards);
   }
-  $("gift-title").textContent = "Выберите одну карточку";
-  $("gift-close").textContent = "Позже";
-  $("gift-cards").classList.remove("done");
-  $("gift-cards").replaceChildren(...cards.map((_, index) => giftCard(cards, index)));
-  $("gift-dialog").showModal();
-});
+  return cards;
+}
 
 /** Gives the chosen card and shows what the other two held. */
-function takeGift(cards, chosen) {
+function takeGift(chosen) {
   if (giftWait()) return;
-  const { title, roubles: won } = cards[chosen];
+  const cards = giftCards();
   store.write("gift-at", Date.now());
   store.write("gift-cards", null);
-  store.write("roubles", roubles() + won);
+  store.write("roubles", roubles() + cards[chosen].roubles);
   [...$("gift-cards").children].forEach((button, index) => {
     const card = cards[index];
     const kind = Object.keys(RARITY).find((key) => RARITY[key][0] === card.title) ?? "common";
     button.disabled = true;
     button.className = `gift-card open ${kind}${index === chosen ? " chosen" : ""}`;
     button.setAttribute("aria-label", `${card.title}: +${card.roubles} ₽`);
-    button.querySelector(".gift-face").append(el("small", {}, card.title), giftPicture(kind), el("strong", {}, `+${card.roubles} ₽`));
+    button.querySelector(".gift-face").append(giftPicture(kind), el("strong", {}, `+${card.roubles} ₽`), el("span", { className: "gift-pill" }, card.title));
   });
   $("gift-cards").classList.add("done");
-  $("gift-title").textContent = `${title} подарок: +${won} ₽`;
-  $("gift-close").textContent = "Забрать";
+  tickGift();
   showGift();
 }
 
