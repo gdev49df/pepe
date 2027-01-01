@@ -1313,15 +1313,15 @@ const today = () => new Date().toLocaleDateString("ru");
 
 function aiLeft() {
   const saved = store.read("ai-used", {});
-  return AI_PER_DAY + giftBonus() - (saved.day === today() ? saved.count : 0);
+  return AI_PER_DAY - (saved.day === today() ? saved.count : 0);
 }
 
 function showAiLeft() {
-  $("ai-left").textContent = `Осталось ${Math.max(0, aiLeft())} из ${AI_PER_DAY + giftBonus()} сегодня`;
+  $("ai-left").textContent = `Осталось ${Math.max(0, aiLeft())} из ${AI_PER_DAY} сегодня`;
 }
 
 function countAiAnswer() {
-  store.write("ai-used", { day: today(), count: AI_PER_DAY + giftBonus() - aiLeft() + 1 });
+  store.write("ai-used", { day: today(), count: AI_PER_DAY - aiLeft() + 1 });
   showAiLeft();
 }
 
@@ -2388,6 +2388,7 @@ async function start() {
   openTab("play");
   drawHomeFriends();
   showGift();
+  showHomeBackground();
 
   await Promise.all([
     listen("launch-status", (event) => showLaunchStatus(event.payload)),

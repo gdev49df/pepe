@@ -398,21 +398,46 @@ async function analyzeCrash(buildId, log) {
 }
 
 // ---------------------------------------------------------------------------
-// The daily gift (5 more questions to the AI) and the bell
+// The daily gift (virtual roubles) and the bell
 // ---------------------------------------------------------------------------
 
 const GIFT_EVERY_MS = 24 * 60 * 60 * 1000;
-const GIFT_QUESTIONS = 5;
+// Home page backgrounds that a gift can give: { id: "name", file: "backgrounds/name.webp", name: "Название" }.
+// While the list is empty, legendary gifts do not drop and epic ones give roubles.
+const BACKGROUNDS = [];
+const RARITY = { common: ["Обычный", 60, 3, 8], rare: ["Редкий", 25, 9, 18], epic: ["Эпический", 12, 19, 30], legendary: ["Легендарный", 3] };
+
+const between = (from, to) => from + Math.floor(Math.random() * (to - from + 1));
+const newBackgrounds = () => BACKGROUNDS.filter((item) => !store.read("owned-backgrounds", []).includes(item.id));
+
+/** What one gift holds: its rarity and either roubles or a background. */
+function rollGift() {
+  const left = newBackgrounds();
+  const kinds = Object.keys(RARITY).filter((kind) => kind !== "legendary" || left.length);
+  let point = Math.random() * kinds.reduce((sum, kind) => sum + RARITY[kind][1], 0);
+  const kind = kinds.find((item) => (point -= RARITY[item][1]) < 0) ?? kinds[0];
+  const [title, , from, to] = RARITY[kind];
+  const background = left.length && (kind === "legendary" || (kind === "epic" && Math.random() < 0.5)) ? left[between(0, left.length - 1)] : null;
+  return { title, background, roubles: background ? 0 : between(from, to) };
+}
+
+/** The last won background lies behind the character on the home page. */
+function showHomeBackground() {
+  const id = store.read("home-background", "");
+  const found = BACKGROUNDS.find((item) => item.id === id);
+  $("tab-play").style.background = found ? `url("${found.file}") center / cover` : "";
+}
 
 const giftWait = () => Math.max(0, store.read("gift-at", 0) + GIFT_EVERY_MS - Date.now());
 
-/** Questions from gifts opened today. */
-function giftBonus() {
-  const saved = store.read("gift-bonus", {});
-  return saved.day === today() ? saved.count : 0;
-}
+/** Virtual roubles: they live only in this launcher and are not money. */
+const roubles = () => store.read("roubles", 0);
+const showRoubles = () => {
+  for (const id of ["balance", "stat-roubles"]) $(id).textContent = `${roubles().toLocaleString("ru")} ₽`;
+};
 
 function showGift() {
+  showRoubles();
   const wait = giftWait();
   const minutes = Math.ceil(wait / 60_000);
   $("gift").textContent = wait ? `Следующий ${Math.floor(minutes / 60)}ч ${minutes % 60}м` : "Открыть подарок";
@@ -422,11 +447,15 @@ function showGift() {
 
 $("gift").addEventListener("click", () => {
   if (giftWait()) return toast("Подарок можно открыть раз в сутки.");
-  store.write("gift-bonus", { day: today(), count: giftBonus() + GIFT_QUESTIONS });
+  const { title, background, roubles: won } = rollGift();
   store.write("gift-at", Date.now());
+  if (background) {
+    store.write("owned-backgrounds", [...store.read("owned-backgrounds", []), background.id]);
+    store.write("home-background", background.id);
+    showHomeBackground();
+  } else store.write("roubles", roubles() + won);
   showGift();
-  showAiLeft();
-  toast(`В подарке ${GIFT_QUESTIONS} вопросов ИИ-помощнику на сегодня.`);
+  toast(background ? `${title} подарок: фон «${background.name}».` : `${title} подарок: +${won} ₽. На балансе ${roubles().toLocaleString("ru")} ₽.`);
 });
 
 function notifications() {
