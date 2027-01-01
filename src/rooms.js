@@ -230,7 +230,7 @@ function roomClosed() {
 function drawRecentRooms() {
   const recent = store.read("recent-rooms", []);
   $("room-recent").replaceChildren(
-    ...(recent.length ? [el("p", { class: "hint" }, "Недавние")] : []),
+    ...(recent.length ? [el("span", { class: "hint" }, "Недавние:")] : []),
     ...recent.map((item) => el("button", { type: "button", class: "btn", onclick: () => guard(() => askToJoin(item.code)) }, item.name)),
   );
 }

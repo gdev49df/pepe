@@ -64,7 +64,7 @@ showAiIcon();
 // Theme: background, transparency, font
 // ---------------------------------------------------------------------------
 
-const FONTS = { inter: "Inter, sans-serif", segoe: "'Segoe UI', sans-serif", mono: "Consolas, monospace", serif: "Georgia, serif" };
+const FONTS = { inter: "Inter, sans-serif", segoe: "'Segoe UI', sans-serif", mono: "Consolas, monospace", serif: "Georgia, serif", montserrat: "Montserrat, sans-serif", rubik: "Rubik, sans-serif", nunito: "Nunito, sans-serif", manrope: "Manrope, sans-serif", unbounded: "Unbounded, sans-serif", comfortaa: "Comfortaa, sans-serif", "exo-2": "'Exo 2', sans-serif" };
 const themeDefaults = { background: "stars", blur: 0, dim: 55, opacity: 100, font: "inter" };
 const readTheme = () => ({ ...themeDefaults, ...store.read("theme", {}) });
 let backgroundUrl = "";
@@ -152,11 +152,6 @@ $("theme-file").addEventListener("change", () =>
     await showBackground();
   }),
 );
-$("accent-custom").addEventListener("input", () => {
-  store.write("accent", $("accent-custom").value);
-  showAccent();
-});
-
 // ---------------------------------------------------------------------------
 // Statistics
 // ---------------------------------------------------------------------------

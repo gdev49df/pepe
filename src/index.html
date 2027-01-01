@@ -135,9 +135,9 @@
         <!-- ============ BUILDS ============ -->
         <section id="tab-builds" class="tab" hidden>
           <div class="builds-bar">
-            <div class="search"><input id="build-search" type="search" placeholder="поиск сборки" aria-label="Поиск сборки" autocomplete="off" /></div>
-            <button id="open-versions" class="btn">папки версий</button>
-            <button class="btn primary new-build">создать сборку</button>
+            <div class="search"><svg><use href="#i-search" /></svg><input id="build-search" type="search" placeholder="Поиск сборки" aria-label="Поиск сборки" autocomplete="off" /></div>
+            <button id="open-versions" class="btn"><svg><use href="#i-folder" /></svg>Папки версий</button>
+            <button class="btn primary new-build"><svg><use href="#i-plus" /></svg>Создать сборку</button>
           </div>
           <h2 class="mono">Minecraft версии</h2>
           <div id="version-cards" class="build-list"></div>
@@ -220,34 +220,38 @@
 
         <!-- ============ ROOMS ============ -->
         <section id="tab-rooms" class="tab" hidden>
-          <h1>Комнаты</h1>
-          <p class="hint">Играйте в локальный мир друга через интернет, без других программ.</p>
-          <div id="room-active" class="setting room-active" hidden>
-            <div class="setting-head"><strong id="room-title"></strong><span id="room-players" class="hint"></span></div>
-            <button id="room-code" class="friend-code" title="Скопировать код"><span></span><svg><use href="#i-copy" /></svg></button>
+          <div id="room-active" class="room-hero room-active" hidden>
+            <p class="hint" id="room-players"></p>
+            <h1 id="room-title"></h1>
+            <button id="room-code" class="room-code" title="Скопировать код"><span></span><svg><use href="#i-copy" /></svg></button>
             <p id="room-help" class="hint"></p>
-            <div class="settings-actions"><button id="room-leave" class="btn danger"></button></div>
+            <button id="room-leave" class="btn danger"></button>
           </div>
-          <div class="room-grid">
-            <form id="room-create" class="setting">
-              <h2>Создать комнату</h2>
-              <p class="room-state"><i id="room-lan-dot" class="dot"></i><span id="room-lan"></span></p>
-              <label for="room-name">Название</label>
-              <input id="room-name" type="text" maxlength="32" autocomplete="off" />
-              <label class="check"><input id="room-public" type="checkbox" /> Находить по названию</label>
-              <label class="check"><input id="room-auto" type="checkbox" /> Создавать самой, когда мир открыт</label>
-              <details><summary class="hint">Указать порт вручную</summary><input id="room-port" type="number" min="1024" max="65535" aria-label="Порт мира" /></details>
-              <button id="room-create-button" class="btn primary">Создать комнату</button>
-            </form>
-            <form id="room-join" class="setting">
-              <h2>Войти в комнату</h2>
-              <label for="room-query">Код или название</label>
-              <input id="room-query" type="text" maxlength="32" autocomplete="off" spellcheck="false" />
+          <form id="room-join" class="room-hero">
+            <svg class="room-art"><use href="#i-rooms" /></svg>
+            <h1>Войти в мир друга</h1>
+            <p class="hint">Через интернет, без других программ</p>
+            <div class="room-enter">
+              <input id="room-query" type="text" maxlength="32" placeholder="Код или название комнаты" aria-label="Код или название комнаты" autocomplete="off" spellcheck="false" />
               <button id="room-join-button" class="btn primary">Войти</button>
-              <div id="room-recent" class="room-recent"></div>
-            </form>
-          </div>
-          <p class="hint">Закрываете лаунчер с открытой комнатой — можно свернуть его к часам, и комната продолжит работать. Мир, открытый для сети, проверяет аккаунты Minecraft: гостя без лицензии игра не пустит.</p>
+            </div>
+            <div id="room-recent" class="room-recent"></div>
+          </form>
+          <form id="room-create" class="room-host">
+            <h2>Открыть свой мир</h2>
+            <ol class="room-steps">
+              <li>Запустите игру и зайдите в мир</li>
+              <li>Нажмите Esc, затем «Открыть для сети»</li>
+              <li>Создайте комнату и отправьте код другу</li>
+            </ol>
+            <p class="room-state"><i id="room-lan-dot" class="dot"></i><span id="room-lan"></span></p>
+            <input id="room-name" type="text" maxlength="32" aria-label="Название комнаты" autocomplete="off" />
+            <label class="check"><span>Находить по названию</span><input id="room-public" type="checkbox" /></label>
+            <label class="check"><span>Создавать самой, когда мир открыт</span><input id="room-auto" type="checkbox" /></label>
+            <details><summary class="hint">Указать порт вручную</summary><input id="room-port" type="number" min="1024" max="65535" aria-label="Порт мира" /></details>
+            <button id="room-create-button" class="btn primary">Создать комнату</button>
+            <p class="hint room-note">Гостя без лицензии Minecraft мир не пустит. При открытой комнате лаунчер можно свернуть к часам.</p>
+          </form>
         </section>
 
         <!-- ============ FRIENDS ============ -->
@@ -290,8 +294,16 @@
               <button id="chat-back" class="icon-button" aria-label="Назад к друзьям"><svg><use href="#i-back" /></svg></button>
               <span id="chat-avatar" class="avatar"></span>
               <div><strong id="chat-name"></strong><span id="chat-status" class="status"></span></div>
+              <input id="chat-search" type="search" placeholder="Поиск в чате" aria-label="Поиск в чате" autocomplete="off" />
             </div>
             <div id="chat-messages" class="messages" role="log"></div>
+            <div id="chat-reply" class="chat-reply" hidden><span></span><button type="button" id="chat-reply-cancel" class="icon-button" aria-label="Не отвечать"><svg><use href="#i-close" /></svg></button></div>
+            <div id="chat-emoji" class="chat-emoji" hidden></div>
+            <div class="chat-tools">
+              <button type="button" id="chat-emoji-button" class="btn" aria-expanded="false">😊 Эмодзи</button>
+              <button type="button" id="chat-invite" class="btn"><svg><use href="#i-rooms" /></svg>Позвать в комнату</button>
+              <button type="button" id="chat-build" class="btn"><svg><use href="#i-cube" /></svg>Отправить сборку</button>
+            </div>
             <form id="chat-form" class="composer">
               <textarea id="chat-input" rows="1" maxlength="2000" placeholder="Сообщение" aria-label="Сообщение"></textarea>
               <button class="btn primary icon" aria-label="Отправить"><svg><use href="#i-send" /></svg></button>
@@ -351,10 +363,6 @@
             </div>
             <h2>Вид</h2>
             <div class="setting row">
-              <div><strong>Цвет акцента</strong><p class="hint">Кнопки, выделение и логотип</p></div>
-              <div class="accents"><div id="accents" class="accents" role="group" aria-label="Цвет акцента"></div><input id="accent-custom" type="color" title="Свой цвет" aria-label="Свой цвет" /></div>
-            </div>
-            <div class="setting row">
               <div><strong id="stars-label">Падающие звёзды</strong></div>
               <button type="button" id="stars-switch" class="switch" role="switch" aria-labelledby="stars-label"><i></i></button>
             </div>
@@ -370,7 +378,7 @@
               <label for="theme-opacity">Непрозрачность плашек</label>
               <input id="theme-opacity" type="range" min="40" max="100" step="5" />
               <label for="theme-font">Шрифт</label>
-              <select id="theme-font"><option value="inter">Inter</option><option value="segoe">Segoe UI</option><option value="mono">Consolas</option><option value="serif">Georgia</option></select>
+              <select id="theme-font"><option value="inter">Inter</option><option value="montserrat">Montserrat</option><option value="rubik">Rubik</option><option value="nunito">Nunito</option><option value="manrope">Manrope</option><option value="unbounded">Unbounded</option><option value="comfortaa">Comfortaa</option><option value="exo-2">Exo 2</option><option value="segoe">Segoe UI</option><option value="mono">Consolas</option><option value="serif">Georgia</option></select>
             </div>
             <h2>Друзья и чат</h2>
             <div class="setting row">

@@ -114,6 +114,23 @@ function avatar(name) {
   return box;
 }
 
+/** The head of the player's own account: the worn skin, Steve when none is chosen. */
+function ownAvatar(box, name) {
+  setPicture(box, "", name);
+  const source = skinOf(name) || steve;
+  if (!source) return box;
+  const image = new Image();
+  image.onload = () => {
+    const canvas = el("canvas", { width: 8, height: 8 });
+    const paint = canvas.getContext("2d");
+    paint.drawImage(image, 8, 8, 8, 8, 0, 0, 8, 8);
+    paint.drawImage(image, 40, 8, 8, 8, 0, 0, 8, 8);
+    setPicture(box, canvas.toDataURL(), name);
+  };
+  image.src = source;
+  return box;
+}
+
 function formatSize(bytes) {
   const megabytes = bytes / 1048576;
   return megabytes >= 1000 ? `${(megabytes / 1024).toFixed(2)} ГБ` : `${megabytes.toFixed(1)} МБ`;
@@ -240,21 +257,11 @@ $("stars-switch").addEventListener("click", () => {
   drawSky();
 });
 
-const ACCENTS = [["#8a77f8", "Фиолетовый"], ["#3358d4", "Синий"], ["#0f7a55", "Зелёный"], ["#c2410c", "Оранжевый"], ["#be185d", "Розовый"]];
+const ACCENT = "#8a77f8";
 
 function showAccent() {
-  const saved = store.read("accent", "");
-  const accent = /^#[0-9a-f]{6}$/i.test(saved) ? saved : ACCENTS[0][0];
-  $("accent-custom").value = accent;
-  document.documentElement.style.setProperty("--acc", accent);
-  CharacterView.accent = accent;
-  $("accents").replaceChildren(
-    ...ACCENTS.map(([color, name]) => {
-      const button = el("button", { type: "button", title: name, "aria-label": name, "aria-pressed": String(color === accent), onclick: () => (store.write("accent", color), showAccent()) });
-      button.style.background = color;
-      return button;
-    }),
-  );
+  document.documentElement.style.setProperty("--acc", ACCENT);
+  CharacterView.accent = ACCENT;
 }
 
 /** Asks before something is removed. */
@@ -349,7 +356,7 @@ function showCharacter() {
 function drawAccounts() {
   const name = settings.username;
   $("profile-name").textContent = name;
-  setPicture($("profile-avatar"), headUrl(name), name);
+  ownAvatar($("profile-avatar"), name);
   showCharacter();
   drawSkins();
 
@@ -362,7 +369,7 @@ function drawAccounts() {
       el(
         "button",
         { class: "account", "aria-pressed": String(account === name), onclick: () => chooseAccount(account) },
-        avatar(account),
+        ownAvatar(el("span", { class: "avatar" }), account),
         el("span", {}, el("strong", {}, account)),
       ),
     ),
@@ -402,8 +409,7 @@ function drawSkins() {
   $("skin-count").textContent = `${skins.length} / ${MAX_SKINS}`;
   const wear = (skin) => {
     store.write(`skin-${settings.username}`, skin);
-    showCharacter();
-    drawSkins();
+    drawAccounts();
   };
   const tile = (skin, name) => {
     const canvas = el("canvas");
@@ -413,8 +419,7 @@ function drawSkins() {
   const remove = (skin) => {
     store.write("skins", store.read("skins", []).filter((item) => item !== skin));
     for (const account of settings.accounts) if (skinOf(account) === skin) store.write(`skin-${account}`, "");
-    showCharacter();
-    drawSkins();
+    drawAccounts();
   };
   $("skin-list").replaceChildren(
     el("button", { class: "skin add", disabled: skins.length >= MAX_SKINS, onclick: () => $("skin-file").click() }, icon("plus"), "Загрузить свой скин"),
@@ -492,8 +497,7 @@ $("skin-file").addEventListener("change", () =>
     const skins = store.read("skins", []);
     if (!skins.includes(skin)) store.write("skins", [...skins, skin]);
     store.write(`skin-${settings.username}`, skin);
-    showCharacter();
-    drawSkins();
+    drawAccounts();
     toast("Скин загружен.");
   }),
 );
@@ -2087,6 +2091,9 @@ function startChat(friendId) {
     openChat = friendId;
     chatMessages = [];
     $("chat-form").reset();
+    $("chat-search").value = "";
+    setReply("");
+    $("chat-emoji").hidden = true;
     $("chat-messages").replaceChildren(el("div", { class: "empty" }, "Загружаю сообщения..."));
   }
   $("chat-name").textContent = friend.profile.username;
@@ -2121,16 +2128,17 @@ const dayName = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", y
 function drawChat() {
   let lastDay = "";
   const nodes = [];
-  for (const message of chatMessages) {
+  const wanted = $("chat-search").value.trim().toLowerCase();
+  for (const message of chatMessages.filter((item) => item.content.toLowerCase().includes(wanted))) {
     const date = new Date(message.created_at);
     const day = dayName.format(date);
     if (day !== lastDay) nodes.push(el("div", { class: "day" }, day));
     lastDay = day;
     nodes.push(
-      el("div", { class: message.sender_id === me.id ? "message mine" : "message" }, message.content, el("time", { dateTime: message.created_at }, clockTime.format(date))),
+      el("div", { class: message.sender_id === me.id ? "message mine" : "message" }, ...messageBody(message), el("time", { dateTime: message.created_at }, clockTime.format(date)), messageActions(message)),
     );
   }
-  if (!nodes.length) nodes.push(el("div", { class: "empty" }, "Сообщений пока нет. Напишите первым!"));
+  if (!nodes.length) nodes.push(el("div", { class: "empty" }, wanted ? "Ничего не найдено." : "Сообщений пока нет. Напишите первым!"));
   $("chat-messages").replaceChildren(...nodes);
   scrollDown($("chat-messages"));
 }
@@ -2156,21 +2164,86 @@ function receiveMessage(message) {
 }
 
 let sendingMessage = false;
-$("chat-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const content = $("chat-input").value.trim();
+async function sendMessage(content) {
   const friendId = openChat;
-  if (!content || !friendId || sendingMessage) return;
+  if (!content || !friendId || sendingMessage) return false;
   sendingMessage = true;
+  let sentNow = false;
   await guard(async () => {
-    const message = dataOf(await db.from("messages").insert({ sender_id: me.id, receiver_id: friendId, content }).select().single());
-    if (openChat === friendId) {
-      $("chat-form").reset();
-      addMessage(message);
-    }
+    const message = dataOf(await db.from("messages").insert({ sender_id: me.id, receiver_id: friendId, content: content.slice(0, 2000) }).select().single());
+    sentNow = true;
+    if (openChat === friendId) addMessage(message);
   });
   sendingMessage = false;
+  return sentNow;
+}
+$("chat-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = $("chat-input").value.trim();
+  if (!text) return;
+  const quote = replyTo ? `> ${replyTo}\n` : "";
+  if (await sendMessage(quote + text)) {
+    $("chat-form").reset();
+    setReply("");
+  }
 });
+
+// ----- Chat extras: reply, copy, emoji, invitations, builds, search -----
+
+let replyTo = "";
+
+function setReply(text) {
+  replyTo = text.replace(/^> .*\n/, "").replace(/\s+/g, " ").slice(0, 120);
+  $("chat-reply").hidden = !replyTo;
+  $("chat-reply").firstElementChild.textContent = replyTo;
+}
+$("chat-reply-cancel").addEventListener("click", () => setReply(""));
+
+const INVITE = /^Комната «(.*)», код ([A-Z0-9]{8})$/;
+
+function messageBody(message) {
+  const invite = message.content.match(INVITE);
+  if (invite) {
+    const join = el("button", { type: "button", class: "btn", onclick: () => guard(() => askToJoin(invite[2])) }, "Войти");
+    return [el("strong", {}, `Приглашение в комнату «${invite[1]}»`), el("span", { class: "invite-code" }, invite[2]), message.sender_id === me.id ? "" : join];
+  }
+  const quoted = message.content.match(/^> (.*)\n([\s\S]*)$/);
+  return quoted ? [el("blockquote", {}, quoted[1]), quoted[2]] : [message.content];
+}
+
+function messageActions(message) {
+  return el(
+    "span",
+    { class: "message-actions" },
+    el("button", { type: "button", onclick: () => (setReply(message.content), $("chat-input").focus()) }, "Ответить"),
+    el("button", { type: "button", onclick: () => guard(() => copyText(message.content, "Сообщение скопировано.")) }, "Копировать"),
+  );
+}
+
+const EMOJI = "😀 😂 🤣 😊 😍 😎 🤔 😅 😭 😡 🥳 😴 👍 👎 👏 🙏 🔥 ❤️ 💀 🎉 ⚔️ ⛏️ 💎 🧱 🏠 🐷 🐔 🧟".split(" ");
+$("chat-emoji").append(
+  ...EMOJI.map((sign) =>
+    el("button", { type: "button", onclick: () => {
+      const input = $("chat-input");
+      input.setRangeText(sign, input.selectionStart, input.selectionEnd, "end");
+      input.focus();
+    } }, sign),
+  ),
+);
+$("chat-emoji-button").addEventListener("click", () => {
+  $("chat-emoji").hidden = !$("chat-emoji").hidden;
+  $("chat-emoji-button").setAttribute("aria-expanded", String(!$("chat-emoji").hidden));
+});
+$("chat-invite").addEventListener("click", () => {
+  if (!room?.host) return toast("Сначала создайте комнату на вкладке «Комнаты».");
+  sendMessage(`Комната «${room.name}», код ${room.code}`);
+});
+$("chat-build").addEventListener("click", () => {
+  const build = currentBuild();
+  if (!build) return toast("Сначала создайте сборку.");
+  sendMessage(`Моя сборка: ${build.name}, ${describeVersion(build)}, ${describeContent(build).toLowerCase()}`);
+});
+$("chat-search").addEventListener("input", () => drawChat());
 setupComposer($("chat-input"), $("chat-form"));
 
 $("chat-back").addEventListener("click", closeChat);
@@ -2308,8 +2381,7 @@ async function start() {
   invoke("get_steve_skin")
     .then((skin) => {
       steve = skin;
-      showCharacter();
-      drawSkins();
+      drawAccounts();
     })
     .catch(() => {}); // without internet the built-in character stays
   drawAiChat();
