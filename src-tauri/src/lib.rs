@@ -36,9 +36,7 @@ const USER_AGENT: &str = concat!(
 );
 
 /// The only websites the window may open in the browser.
-const ALLOWED_LINKS: [&str; 4] = [
-    // The payment page of the battle pass.
-    "https://wwiiqzqsvgenpxcxibyh.supabase.co/functions/v1/pass/go/",
+const ALLOWED_LINKS: [&str; 3] = [
     "https://supabase.com/",
     "https://modrinth.com/",
     "https://www.minecraft.net/",

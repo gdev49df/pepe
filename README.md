@@ -47,7 +47,3 @@ Not an official Minecraft product. Not approved by or associated with Mojang or 
 
 `<worker address>/panel` changes the picture of the AI assistant's icon in every launcher.
 Set its password once: `npx.cmd wrangler secret put ADMIN_PASSWORD` in the folder `worker` (`deploy.bat` asks for it).
-
-## Боевой пропуск
-
-Награды: рамки, цвета ника, значки у ника, титулы и виды кнопки запуска. Сезоны, уровни, награды и цена лежат в таблицах `pass_seasons` и `pass_rewards` (`supabase/pass.sql`). Оплату премиума ведёт функция `supabase/functions/pass`: ей нужны два секрета, `PAY_API_KEY` и `PAY_SECRET` (Supabase → Edge Functions → Secrets), а в настройках кассы callback URL `https://wwiiqzqsvgenpxcxibyh.supabase.co/functions/v1/pass/webhook`.

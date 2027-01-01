@@ -552,7 +552,6 @@ function notifications() {
   if (incoming.length) list.push([`Заявки в друзья: ${incoming.length}`, () => openTab("friends")]);
   const messages = Object.values(unread).reduce((sum, value) => sum + value, 0);
   if (messages) list.push([`Новые сообщения: ${messages}`, () => openTab("friends")]);
-  if (readyRewards()) list.push([`Награды пропуска: ${readyRewards()}`, () => openTab("pass")]);
   if (!giftWait()) list.push(["Подарок готов", () => $("gift").click()]);
   return list;
 }
