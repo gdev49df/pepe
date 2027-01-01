@@ -834,6 +834,6 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .tab:not([hidden]) { animation: rise 0.18s ease-out; }
 @keyframes rise { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tab:not([hidden]) { animation: none; } * { transition: none !important; } }
-#toasts { top: 116px; bottom: auto; }
+#toasts, body:is([data-tab="ai"], [data-tab="friends"]) #toasts { top: 116px; bottom: auto; }
 #tab-profile:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 860px; margin-inline: auto; }
 .message-actions { top: -26px; }
