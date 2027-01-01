@@ -14,7 +14,6 @@ mod loaders;
 mod minecraft;
 mod modrinth;
 mod rooms;
-mod shop;
 mod tools;
 
 use tauri::menu::{Menu, MenuItem};
@@ -386,9 +385,6 @@ pub fn run() {
             modrinth::remove_mod,
             modrinth::list_installed_mods,
             ai::ask_ai,
-            shop::shop_catalog,
-            shop::shop_owned,
-            shop::shop_buy,
             minecraft::repair_build,
             tools::list_backups,
             tools::create_backup,

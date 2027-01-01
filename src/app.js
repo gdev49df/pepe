@@ -181,7 +181,6 @@ function openTab(name) {
     guard(loadStats);
   }
   if (name === "rooms") openRoomsTab();
-  if (name === "market") openMarket();
   if (name === "friends") openFriendsTab();
   if (name === "ai") scrollDown($("ai-messages"));
   if (name === "settings") fillSettingsForm();
@@ -1739,9 +1738,6 @@ $("sign-out").addEventListener("click", () =>
   askConfirm(`Выйти из аккаунта ${me.username}?`, "Друзья увидят, что вы не в сети. Чтобы войти снова, понадобится пароль.", "Выйти", async () => {
     await stopSocial();
     await db.auth.signOut({ scope: "local" });
-    // Bought backgrounds belong to the account.
-    store.write("bought-backgrounds", []);
-    showHomeBackground();
     showAuthForm(false);
   }),
 );
@@ -2392,7 +2388,6 @@ async function start() {
   openTab("play");
   drawHomeFriends();
   showGift();
-  showHomeBackground();
 
   await Promise.all([
     listen("launch-status", (event) => showLaunchStatus(event.payload)),

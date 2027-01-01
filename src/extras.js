@@ -402,168 +402,15 @@ async function analyzeCrash(buildId, log) {
 // ---------------------------------------------------------------------------
 
 const GIFT_EVERY_MS = 24 * 60 * 60 * 1000;
-// Home page backgrounds that a gift can give; the picture is src/backgrounds/<id>.webp.
-// When all of one rarity are won, legendary gifts stop dropping and epic ones give roubles.
-const BACKGROUNDS = [
-  { id: "camp", name: "Лагерь у озера", rarity: "free" },
-  // Free for everybody: never sold and never in gifts.
-  { id: "gate", name: "Врата подземелья", rarity: "free" },
-  { id: "nether", name: "Незер", rarity: "free" },
-  { id: "guardian", name: "Страж пещеры", rarity: "free" },
-  { id: "valley", name: "Лунная долина", rarity: "free" },
-  { id: "lighthouse", name: "Маяк на закате", rarity: "epic" },
-  { id: "castle", name: "Ночной замок", rarity: "legendary" },
-  { id: "balloons", name: "Воздушные шары", rarity: "epic" },
-  { id: "sakura", name: "Цветущий сад", rarity: "epic" },
-  { id: "autumn", name: "Осенний домик", rarity: "epic" },
-  { id: "moon", name: "Высадка на Луне", rarity: "legendary" },
-  { id: "newyear", name: "Новогодняя деревня", rarity: "legendary" },
-  { id: "pirates", name: "Пиратский корабль", rarity: "legendary" },
-  { id: "jungle", name: "Водопад в джунглях", rarity: "epic" },
-];
-const RARITY = { common: ["Обычный", 60, 3, 8], rare: ["Редкий", 25, 9, 18], epic: ["Эпический", 12, 19, 30], legendary: ["Легендарный", 3] };
+const RARITY = { common: ["Обычный", 60, 3, 8], rare: ["Редкий", 25, 9, 18], epic: ["Эпический", 12, 19, 30] };
 
 const between = (from, to) => from + Math.floor(Math.random() * (to - from + 1));
-// While this is true, everybody has every background and nothing is sold.
-// Set it to false to bring back winning them in gifts and buying them in the market.
-const ALL_FREE = true;
-// Otherwise: won in gifts, or bought in the market (that list comes from our server).
-const ownedBackgrounds = () => {
-  if (ALL_FREE) return BACKGROUNDS;
-  const ids = [...store.read("owned-backgrounds", []), ...store.read("bought-backgrounds", [])];
-  return BACKGROUNDS.filter((item) => item.rarity === "free" || ids.includes(item.id));
-};
-
-/** What one gift holds: its rarity and either roubles or a background the player does not have yet. */
+/** What one gift holds: its rarity and the roubles. */
 function rollGift() {
-  const owned = ownedBackgrounds();
-  const left = (rarity) => BACKGROUNDS.filter((item) => item.rarity === rarity && !owned.includes(item));
-  const kinds = Object.keys(RARITY).filter((kind) => kind !== "legendary" || left(kind).length);
-  let point = Math.random() * kinds.reduce((sum, kind) => sum + RARITY[kind][1], 0);
-  const kind = kinds.find((item) => (point -= RARITY[item][1]) < 0) ?? kinds[0];
-  const [title, , from, to] = RARITY[kind];
-  const choice = left(kind);
-  const background = choice.length && (kind === "legendary" || Math.random() < 0.5) ? choice[between(0, choice.length - 1)] : null;
-  return { title, background, roubles: background ? 0 : between(from, to) };
-}
-
-/** The chosen background lies behind the character on the home page. */
-function showHomeBackground() {
-  const owned = ownedBackgrounds();
-  const found = owned.find((item) => item.id === store.read("home-background", ""));
-  $("tab-play").style.background = found ? `url("backgrounds/${found.id}.webp") center / cover` : "";
-  const select = $("home-background");
-  select.replaceChildren(el("option", { value: "" }, "Без фона"), ...owned.map((item) => el("option", { value: item.id }, item.name)));
-  select.value = found?.id ?? "";
-  select.disabled = !owned.length;
-}
-$("home-background").addEventListener("change", () => {
-  store.write("home-background", $("home-background").value);
-  showHomeBackground();
-});
-
-// ---------------------------------------------------------------------------
-// The market: buying backgrounds
-// ---------------------------------------------------------------------------
-
-let prices = {};
-let waiting = null; // the timer that looks for a payment
-
-/** The login token of the friends account, or null. */
-async function accountToken() {
-  await connectFriends().catch(() => {});
-  if (!db || !me) return null;
-  const { data } = await db.auth.getSession();
-  return data.session?.access_token ?? null;
-}
-
-function chooseBackground(id) {
-  store.write("home-background", id);
-  showHomeBackground();
-  drawMarket();
-}
-
-async function buyBackground(item, button) {
-  button.disabled = true;
-  try {
-    const token = await accountToken();
-    if (!token) {
-      toast("Чтобы покупать, войдите в аккаунт на вкладке «Друзья».", true);
-      return openTab("friends");
-    }
-    await invoke("shop_buy", { token, item: item.id });
-    toast("Открыл страницу оплаты в браузере. После оплаты фон появится сам.");
-    waitForPayment();
-  } catch (error) {
-    toast(errorText(error), true);
-  } finally {
-    button.disabled = false;
-  }
-}
-
-/** Asks the server what this account has bought. */
-async function loadBought() {
-  const token = await accountToken();
-  const before = store.read("bought-backgrounds", []);
-  if (!token) return;
-  const { items } = await invoke("shop_owned", { token });
-  store.write("bought-backgrounds", items);
-  const fresh = BACKGROUNDS.find((item) => items.includes(item.id) && !before.includes(item.id));
-  if (fresh && waiting) {
-    stopWaiting();
-    store.write("home-background", fresh.id);
-    toast(`Куплено: фон «${fresh.name}».`);
-  }
-  showHomeBackground();
-  drawMarket();
-}
-
-function stopWaiting() {
-  clearInterval(waiting);
-  waiting = null;
-}
-
-function waitForPayment() {
-  stopWaiting();
-  const until = Date.now() + 15 * 60 * 1000;
-  waiting = setInterval(() => {
-    if (Date.now() > until) return stopWaiting();
-    loadBought().catch(() => {});
-  }, 10_000);
-}
-
-function drawMarket() {
-  const owned = ownedBackgrounds();
-  const chosen = store.read("home-background", "");
-  $("market-list").replaceChildren(
-    ...BACKGROUNDS.map((item) => {
-      const mine = owned.includes(item);
-      const price = prices[item.id] ? ` · ${prices[item.id]} ₽` : "";
-      const button = el("button", { className: mine ? "" : "primary" }, mine ? (chosen === item.id ? "Стоит на главной" : "Поставить") : `Купить${price}`);
-      button.disabled = mine && chosen === item.id;
-      button.onclick = () => (mine ? chooseBackground(item.id) : buyBackground(item, button));
-      return el(
-        "article",
-        { className: `market-card ${ALL_FREE ? "free" : item.rarity}` },
-        el("img", { src: `backgrounds/${item.id}.webp`, alt: "" }),
-        el("strong", {}, item.name),
-        el("span", {}, ALL_FREE || item.rarity === "free" ? "Бесплатный" : RARITY[item.rarity][0]),
-        button,
-      );
-    }),
-  );
-}
-
-async function openMarket() {
-  drawMarket();
-  if (ALL_FREE) return;
-  try {
-    prices = (await invoke("shop_catalog")).prices ?? {};
-    drawMarket();
-    await loadBought();
-  } catch {
-    /* without a connection the cards stay, and buying says what is wrong */
-  }
+  const kinds = Object.values(RARITY);
+  let point = Math.random() * kinds.reduce((sum, [, weight]) => sum + weight, 0);
+  const [title, , from, to] = kinds.find(([, weight]) => (point -= weight) < 0) ?? kinds[0];
+  return { title, roubles: between(from, to) };
 }
 
 const giftWait = () => Math.max(0, store.read("gift-at", 0) + GIFT_EVERY_MS - Date.now());
@@ -583,18 +430,39 @@ function showGift() {
   showBell();
 }
 
+// Three cards lie face down and the player takes one. They are kept until one is
+// taken, so closing the window does not deal new ones.
 $("gift").addEventListener("click", () => {
   if (giftWait()) return toast("Подарок можно открыть раз в сутки.");
-  const { title, background, roubles: won } = rollGift();
-  store.write("gift-at", Date.now());
-  if (background) {
-    store.write("owned-backgrounds", [...store.read("owned-backgrounds", []), background.id]);
-    store.write("home-background", background.id);
-    showHomeBackground();
-  } else store.write("roubles", roubles() + won);
-  showGift();
-  toast(background ? `${title} подарок: фон «${background.name}».` : `${title} подарок: +${won} ₽. На балансе ${roubles().toLocaleString("ru")} ₽.`);
+  let cards = store.read("gift-cards", null);
+  if (!Array.isArray(cards) || cards.length !== 3) {
+    cards = [rollGift(), rollGift(), rollGift()];
+    store.write("gift-cards", cards);
+  }
+  $("gift-title").textContent = "Выберите одну карточку";
+  $("gift-close").textContent = "Позже";
+  $("gift-cards").replaceChildren(...cards.map((card, index) => el("button", { type: "button", className: "gift-card", "aria-label": `Карточка ${index + 1}`, onclick: () => takeGift(cards, index) }, "?")));
+  $("gift-dialog").showModal();
 });
+
+/** Gives the chosen card and shows what the other two held. */
+function takeGift(cards, chosen) {
+  if (giftWait()) return;
+  const { title, roubles: won } = cards[chosen];
+  store.write("gift-at", Date.now());
+  store.write("gift-cards", null);
+  store.write("roubles", roubles() + won);
+  [...$("gift-cards").children].forEach((button, index) => {
+    const card = cards[index];
+    const kind = Object.keys(RARITY).find((key) => RARITY[key][0] === card.title) ?? "common";
+    button.disabled = true;
+    button.className = `gift-card open ${kind}${index === chosen ? " chosen" : ""}`;
+    button.replaceChildren(el("strong", {}, `+${card.roubles} ₽`), el("span", {}, card.title));
+  });
+  $("gift-title").textContent = `${title} подарок: +${won} ₽`;
+  $("gift-close").textContent = "Забрать";
+  showGift();
+}
 
 function notifications() {
   const list = [];

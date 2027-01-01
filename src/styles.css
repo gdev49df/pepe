@@ -761,35 +761,20 @@ nav, nav.panel { gap: 18px; padding-inline: 8px; }
 .balance { color: var(--muted); font-size: 11px; font-weight: 700; }
 
 /* Keeps the character (z-index below zero) above the background picture of this tab. */
-#tab-play { isolation: isolate; }
-
-/* Market */
-#tab-market { overflow: auto; }
-.market-head h2 { margin: 0; }
-.market-head p { margin: 4px 0 14px; color: var(--muted); }
-.market-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.market-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line, #302d33); border-radius: 12px; }
-.market-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
-.market-card span { font-size: 12px; color: #b79cff; }
-.market-card.free span { color: var(--good); background: rgb(127 216 143 / 0.13); }
-.market-card.legendary span { color: #ffc857; }
-.market-card button { justify-content: center; }
-.market-card button { padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
-.market-card button.primary { background: #8a77f8; border-color: #8a77f8; color: #fff; }
 
 /* ---------- Finishing touches: calm flat surfaces, soft edges, one accent ---------- */
 :root { --card: #1e1d23; --edge: #2b2a32; --soft: 0 8px 24px rgb(0 0 0 / 0.28); --glow: 0 6px 18px rgb(138 119 248 / 0.32); }
 
 /* Surfaces */
-.setting, .person, .side-item, .build, .market-card, .room-hero, .room-host, .center-card, .account { border: 1px solid var(--edge); border-radius: 14px; }
+.setting, .person, .side-item, .build, .room-hero, .room-host, .center-card, .account { border: 1px solid var(--edge); border-radius: 14px; }
 .side > .panel, main.panel { border: 1px solid #222127; border-radius: 14px; }
-.person, .side-item, .build, .market-card, .account { transition: translate 0.15s ease-out, border-color 0.2s, box-shadow 0.2s, background-color 0.2s; }
-:is(.person, .side-item, .build, .market-card):hover { border-color: #45424f; box-shadow: var(--soft); translate: 0 -1px; }
+.person, .side-item, .build, .account { transition: translate 0.15s ease-out, border-color 0.2s, box-shadow 0.2s, background-color 0.2s; }
+:is(.person, .side-item, .build):hover { border-color: #45424f; box-shadow: var(--soft); translate: 0 -1px; }
 
 /* Buttons and fields */
 .btn { border-radius: 10px; }
 .btn:not(.primary, .danger) { border: 1px solid var(--edge); }
-.btn.primary:not(:disabled), .market-card button.primary { box-shadow: var(--glow); }
+.btn.primary:not(:disabled) button.primary { box-shadow: var(--glow); }
 input:not([type="range"], [type="checkbox"]), textarea, select { border: 1px solid var(--edge); border-radius: 10px; transition: border-color 0.2s, box-shadow 0.2s; }
 input:not([type="range"], [type="checkbox"]):focus, textarea:focus, select:focus { border-color: var(--acc); box-shadow: 0 0 0 3px rgb(138 119 248 / 0.18); outline: none; }
 
@@ -812,16 +797,6 @@ main h1:not(.mc-name) { letter-spacing: -0.01em; }
 .launch-button { border-radius: 14px; box-shadow: var(--glow), inset 0 -3px 0 rgb(0 0 0 / 0.22); }
 .version-menu { border: 1px solid var(--edge); border-radius: 14px; box-shadow: var(--soft); }
 
-/* Market */
-.market-card { padding: 8px; background: var(--card); }
-.market-card img { border-radius: 10px; transition: scale 0.25s ease-out; }
-.market-card strong { padding: 2px 4px 0; font-size: 14px; }
-.market-card span { align-self: flex-start; margin: 0 4px; padding: 2px 9px; border-radius: 20px; background: rgb(183 156 255 / 0.13); font-weight: 600; }
-.market-card.legendary span { background: rgb(255 200 87 / 0.13); }
-.market-card.legendary:hover { border-color: #8d7038; }
-.market-card.epic:hover { border-color: #6d5aa8; }
-.market-card button { margin-top: 4px; padding: 9px; border-color: var(--edge); border-radius: 10px; font-weight: 600; }
-
 /* Profile in two columns, settings in a readable width */
 #tab-profile:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-content: start; align-items: start; gap: 14px; }
 #tab-profile > h1, #profile-guest { grid-column: 1 / -1; }
@@ -838,3 +813,16 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 #toasts, body:is([data-tab="ai"], [data-tab="friends"]) #toasts { top: 116px; bottom: auto; }
 #tab-profile:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 860px; margin-inline: auto; }
 .message-actions { top: -26px; }
+
+/* Gift: three cards to choose from */
+.gift-dialog { width: 460px; }
+.gift-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+.gift-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 170px; border: 2px solid var(--acc); border-radius: 14px; background: var(--raised); color: var(--acc); font: 700 44px/1 Pixel, Inter, sans-serif; transition: translate 0.15s ease-out, box-shadow 0.2s, opacity 0.2s; }
+.gift-card:hover:not(:disabled) { translate: 0 -5px; box-shadow: var(--glow); }
+.gift-card.open { --tone: #a9a8b0; border-color: var(--tone); color: var(--tone); opacity: 0.45; animation: flip 0.35s ease-out; }
+.gift-card.open.rare { --tone: #6fb6ff; }
+.gift-card.open.epic { --tone: #b79cff; }
+.gift-card.open.chosen { opacity: 1; box-shadow: 0 0 22px color-mix(in srgb, var(--tone) 45%, transparent); }
+.gift-card strong { color: #fff; font: 700 24px/1.2 Inter, sans-serif; }
+.gift-card span { font: 600 12px/1.2 Inter, sans-serif; }
+@keyframes flip { from { transform: rotateY(90deg); } }
