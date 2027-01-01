@@ -718,26 +718,41 @@ nav, nav.panel { gap: 18px; padding-inline: 8px; }
 #tab-play > .mc-name { top: 5%; }
 
 /* ---------- Rooms ---------- */
-#tab-rooms:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 10px; padding: 10px; }
-.room-hero { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 0; padding: 24px; border-radius: 10px; background: var(--card); text-align: center; }
-.room-art { width: 56px; height: 56px; color: var(--acc); stroke-width: 1.4; }
-.room-enter { display: flex; gap: 8px; width: min(460px, 100%); margin-top: 12px; }
-.room-enter input:not([type="range"]) { height: 52px; font-size: 16px; text-align: center; }
-.room-enter .btn { min-height: 52px; padding: 0 28px; }
-.room-recent { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+#tab-rooms:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 10px; padding: 10px; }
+.room-hero, .room-card { min-width: 0; min-height: 0; border: 1px solid #2b2a32; border-radius: 14px; background: var(--card); }
+.room-hero { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
+.room-hero.wide { grid-column: 1 / -1; }
+.room-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto; }
+.room-card > * { flex: none; }
+.room-card h2 { font-size: 16px; }
+.room-card h3 { margin: 6px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.room-enter { display: flex; gap: 8px; }
+.room-enter input { flex: 1; min-width: 0; height: 46px; font-size: 15px; }
+.room-enter .btn { min-height: 46px; padding: 0 22px; }
+.room-list { display: grid; gap: 8px; }
+.room-row { display: flex; align-items: center; gap: 11px; min-height: 54px; padding: 8px 10px; border: 1px solid #2b2a32; border-radius: 11px; background: var(--panel); }
+.room-row > span:not(.avatar) { flex: 1; min-width: 0; }
+.room-row strong, .room-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-row small { color: var(--muted); font-size: 12px; }
+.room-row .btn { min-height: 34px; flex: none; }
+.room-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .room-recent:empty { display: none; }
 .room-code { display: flex; align-items: center; gap: 14px; padding: 12px 22px; border: 1px dashed var(--acc); border-radius: 10px; font: 700 28px/1.2 Mono, monospace; letter-spacing: 0.14em; }
-.room-host { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 14px; border-radius: 10px; background: var(--card); }
-.room-host > * { flex: none; }
-#room-active:not([hidden]) { grid-column: 1 / -1; }
-.room-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
-.room-steps li { display: flex; align-items: center; gap: 10px; counter-increment: step; color: var(--muted); }
-.room-steps li::before { content: counter(step); display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 6px; background: var(--raised); color: var(--text); font-weight: 700; }
-.room-host .check { justify-content: space-between; }
-.room-host .check input { appearance: none; position: relative; width: 36px !important; height: 20px; min-height: 20px !important; flex: none; padding: 0; border: 0; border-radius: 10px; background: var(--hover); cursor: pointer; }
-.room-host .check input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: translate 0.15s; }
-.room-host .check input:checked { background: var(--acc); }
-.room-host .check input:checked::after { translate: 16px 0; }
+.room-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+.room-steps { display: grid; gap: 12px; margin: 2px 0; padding: 0; list-style: none; counter-reset: step; }
+.room-steps li { display: flex; align-items: center; gap: 11px; counter-increment: step; color: var(--muted); }
+.room-steps li::before { content: counter(step); display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--raised); color: var(--text); font-size: 12px; font-weight: 700; }
+.room-steps li.done { color: var(--text); }
+.room-steps li.done::before { content: "✓"; background: #1c3a24; color: var(--good); }
+#room-create-button { min-height: 46px; }
+.room-more summary { color: var(--muted); cursor: pointer; }
+.room-more[open] { display: grid; gap: 12px; }
+.room-card .check, .room-port { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.room-port input { width: 96px; flex: none; }
+.room-card .check input { appearance: none; position: relative; width: 36px !important; height: 20px; min-height: 20px !important; flex: none; padding: 0; border: 0; border-radius: 10px; background: var(--hover); cursor: pointer; }
+.room-card .check input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: translate 0.15s; }
+.room-card .check input:checked { background: var(--acc); }
+.room-card .check input:checked::after { translate: 16px 0; }
 .room-note { font-size: 11px; }
 
 /* ---------- Chat extras ---------- */
@@ -766,7 +781,7 @@ nav, nav.panel { gap: 18px; padding-inline: 8px; }
 :root { --card: #1e1d23; --edge: #2b2a32; --soft: 0 8px 24px rgb(0 0 0 / 0.28); --glow: 0 6px 18px rgb(138 119 248 / 0.32); }
 
 /* Surfaces */
-.setting, .person, .side-item, .build, .room-hero, .room-host, .center-card, .account { border: 1px solid var(--edge); border-radius: 14px; }
+.setting, .person, .side-item, .build, .center-card, .account { border: 1px solid var(--edge); border-radius: 14px; }
 .side > .panel, main.panel { border: 1px solid #222127; border-radius: 14px; }
 .person, .side-item, .build, .account { transition: translate 0.15s ease-out, border-color 0.2s, box-shadow 0.2s, background-color 0.2s; }
 :is(.person, .side-item, .build):hover { border-color: #45424f; box-shadow: var(--soft); translate: 0 -1px; }

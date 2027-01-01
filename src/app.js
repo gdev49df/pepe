@@ -861,6 +861,7 @@ function showLaunchStatus(status) {
   if (launchState !== "downloading") showProgress(null);
   pauseWallpaper(launchState === "playing");
   showBuilds();
+  roomLaunchChanged();
   updatePresence();
 }
 
@@ -884,7 +885,7 @@ async function launch() {
   $("launch").disabled = true;
   try {
     await saveSettings({});
-    await invoke("launch_game", { buildId: build.id });
+    await invoke("launch_game", { buildId: build.id, joinPort: roomPort(build.id) });
   } catch (error) {
     toast(errorText(error), true);
     showLaunchStatus(await invoke("get_launch_status"));
@@ -2236,7 +2237,7 @@ $("chat-emoji-button").addEventListener("click", () => {
 });
 $("chat-invite").addEventListener("click", () => {
   if (!room?.host) return toast("Сначала создайте комнату на вкладке «Комнаты».");
-  sendMessage(`Комната «${room.name}», код ${room.code}`);
+  sendMessage(inviteText());
 });
 $("chat-build").addEventListener("click", () => {
   const build = currentBuild();

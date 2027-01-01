@@ -222,37 +222,50 @@
 
         <!-- ============ ROOMS ============ -->
         <section id="tab-rooms" class="tab" hidden>
+          <!-- An open or joined room -->
           <div id="room-active" class="room-hero room-active" hidden>
-            <p class="hint" id="room-players"></p>
+            <p class="status online"><i class="dot online"></i><span id="room-players"></span></p>
             <h1 id="room-title"></h1>
             <button id="room-code" class="room-code" title="Скопировать код"><span></span><svg><use href="#i-copy" /></svg></button>
             <p id="room-help" class="hint"></p>
-            <button id="room-leave" class="btn danger"></button>
-          </div>
-          <form id="room-join" class="room-hero">
-            <svg class="room-art"><use href="#i-rooms" /></svg>
-            <h1>Войти в мир друга</h1>
-            <p class="hint">Через интернет, без других программ</p>
-            <div class="room-enter">
-              <input id="room-query" type="text" maxlength="32" placeholder="Код или название комнаты" aria-label="Код или название комнаты" autocomplete="off" spellcheck="false" />
-              <button id="room-join-button" class="btn primary">Войти</button>
+            <div class="room-buttons">
+              <button id="room-copy" class="btn primary"><svg><use href="#i-copy" /></svg>Скопировать приглашение</button>
+              <button id="room-play" class="btn primary"><svg><use href="#i-play" /></svg>Зайти в мир</button>
+              <button id="room-leave" class="btn danger"></button>
             </div>
+          </div>
+          <div id="room-invite" class="room-card" hidden>
+            <h2>Позвать друзей</h2>
+            <div id="room-invite-list" class="room-list"></div>
+          </div>
+
+          <!-- No room yet -->
+          <div id="room-enter" class="room-card">
+            <h2>Зайти к другу</h2>
+            <form id="room-join" class="room-enter">
+              <input id="room-query" type="text" maxlength="120" placeholder="Код или приглашение" aria-label="Код, приглашение или название комнаты" autocomplete="off" spellcheck="false" />
+              <button id="room-join-button" class="btn primary">Войти</button>
+            </form>
+            <h3>Комнаты друзей</h3>
+            <div id="room-friends" class="room-list"></div>
             <div id="room-recent" class="room-recent"></div>
-          </form>
-          <form id="room-create" class="room-host">
-            <h2>Открыть свой мир</h2>
+          </div>
+          <form id="room-create" class="room-card">
+            <h2>Позвать к себе</h2>
+            <input id="room-name" type="text" maxlength="32" placeholder="Название комнаты" aria-label="Название комнаты" autocomplete="off" />
             <ol class="room-steps">
-              <li>Запустите игру и зайдите в мир</li>
-              <li>Нажмите Esc, затем «Открыть для сети»</li>
-              <li>Создайте комнату и отправьте код другу</li>
+              <li id="room-step-game"><span>Игра запущена</span></li>
+              <li id="room-step-lan"><span id="room-lan"></span></li>
+              <li><span>Комната создастся сама, останется позвать друзей</span></li>
             </ol>
-            <p class="room-state"><i id="room-lan-dot" class="dot"></i><span id="room-lan"></span></p>
-            <input id="room-name" type="text" maxlength="32" aria-label="Название комнаты" autocomplete="off" />
-            <label class="check"><span>Находить по названию</span><input id="room-public" type="checkbox" /></label>
-            <label class="check"><span>Создавать самой, когда мир открыт</span><input id="room-auto" type="checkbox" /></label>
-            <details><summary class="hint">Указать порт вручную</summary><input id="room-port" type="number" min="1024" max="65535" aria-label="Порт мира" /></details>
-            <button id="room-create-button" class="btn primary">Создать комнату</button>
-            <p class="hint room-note">Гостя без лицензии Minecraft мир не пустит. При открытой комнате лаунчер можно свернуть к часам.</p>
+            <button id="room-create-button" class="btn primary"></button>
+            <details class="room-more">
+              <summary>Дополнительно</summary>
+              <label class="check"><span>Находить по названию</span><input id="room-public" type="checkbox" /></label>
+              <label class="check"><span>Всегда создавать комнату, когда мир открыт для сети</span><input id="room-auto" type="checkbox" /></label>
+              <label class="room-port"><span>Порт мира, если он не нашёлся сам</span><input id="room-port" type="number" min="1024" max="65535" /></label>
+            </details>
+            <p class="hint room-note">Гостя без лицензии Minecraft мир не пустит.</p>
           </form>
         </section>
 

@@ -1127,6 +1127,7 @@ pub async fn launch_game(
     app: AppHandle,
     state: State<'_, AppState>,
     build_id: String,
+    join_port: Option<u16>,
 ) -> Result<(), String> {
     let build = builds::load(&state.game_root, &build_id)?;
     {
@@ -1137,7 +1138,7 @@ pub async fn launch_game(
         launch.state = "downloading".into();
         launch.build_id = build.id.clone();
     }
-    let result = start_game(&app, &state, &build).await;
+    let result = start_game(&app, &state, &build, join_port).await;
     if result.is_err() {
         set_status(&app, &build, "idle", "");
     }
@@ -1219,7 +1220,19 @@ async fn repair(app: &AppHandle, state: &AppState, build: &Build) -> Result<Vec<
     Ok(fixed)
 }
 
-async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<(), String> {
+/// Arguments that open the world of a room right after the start.
+/// Minecraft 1.20 replaced "--server" with quick play.
+fn join_arguments(version: &str, port: u16) -> Vec<String> {
+    let mut parts = version.split('.').map(|part| part.parse::<u32>().unwrap_or(0));
+    let (major, minor) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+    if major > 1 || minor >= 20 {
+        vec!["--quickPlayMultiplayer".into(), format!("127.0.0.1:{port}")]
+    } else {
+        vec!["--server".into(), "127.0.0.1".into(), "--port".into(), port.to_string()]
+    }
+}
+
+async fn start_game(app: &AppHandle, state: &AppState, build: &Build, join_port: Option<u16>) -> Result<(), String> {
     let settings = state.settings();
     let folder = builds::folder(&state.game_root, &build.id)?;
     let ram_mb = if settings.auto_ram {
@@ -1258,6 +1271,7 @@ async fn start_game(app: &AppHandle, state: &AppState, build: &Build) -> Result<
     let mut command = tokio::process::Command::new(&plan.program);
     command
         .args(&plan.arguments)
+        .args(join_port.map(|port| join_arguments(&build.version, port)).unwrap_or_default())
         .current_dir(&plan.folder)
         .stdin(Stdio::null())
         .stdout(output)
@@ -1330,6 +1344,14 @@ mod tests {
     fn uuid_matches_minecraft() {
         // Known value: what a server in offline mode gives to "Notch".
         assert_eq!(offline_uuid("Notch"), "b50ad385-829d-3141-a216-7e7d7539ba7f");
+    }
+
+    #[test]
+    fn a_room_opens_right_after_the_start() {
+        assert_eq!(join_arguments("1.16.5", 5000), ["--server", "127.0.0.1", "--port", "5000"]);
+        for version in ["1.20", "1.21.11", "26.4.1"] {
+            assert_eq!(join_arguments(version, 5000), ["--quickPlayMultiplayer", "127.0.0.1:5000"]);
+        }
     }
 
     #[test]
