@@ -989,10 +989,6 @@ dialog { border-color: #3a3845; border-radius: 16px; }
   .version-menu:not([hidden]), .menu-build.enter, .menu-pane:not([hidden]), .menu-build[aria-pressed="true"] i, .gift-card, .gift-card.chosen, .gift-card .gift-inner, .gift-card .gift-back, .gift-card.chosen .gift-face { animation: none !important; }
 }
 
-/* The pixel star before a nick, as in X1ps visuals. */
-.x-star { display: inline-block; width: 1.18em; height: 1em; margin-right: 0.3em; vertical-align: -0.1em; flex: none; stroke: none; fill: #fff; shape-rendering: crispEdges; filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.65)); }
-.x-star rect.s { fill: #c3c0dd; }
-.x-star rect.g { fill: #7d78a6; }
 /* Public profiles and roles. */
 .roles { display: flex; flex-wrap: wrap; gap: 6px; }
 .role { padding: 3px 9px; border-radius: 7px; background: var(--hover); color: #c8c7ce; font-size: 11px; font-weight: 700; }
