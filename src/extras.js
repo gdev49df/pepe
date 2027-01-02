@@ -340,12 +340,16 @@ const GIFT_EVERY_MS = 24 * 60 * 60 * 1000;
 const RARITY = { common: ["Обычный", 60, 3, 8], rare: ["Редкий", 25, 9, 18], epic: ["Эпический", 12, 19, 30] };
 
 const between = (from, to) => from + Math.floor(Math.random() * (to - from + 1));
+/** An amount like 7,43: never a round one. */
+const uneven = (from, to) => (between(from, to - 1) * 100 + between(0, 9) * 10 + between(1, 9)) / 100;
+const money = (value) => value.toLocaleString("ru", { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 });
+const addRoubles = (amount) => store.write("roubles", Math.round((roubles() + amount) * 100) / 100);
 /** What one gift holds: its rarity and the roubles. */
 function rollGift() {
   const kinds = Object.values(RARITY);
   let point = Math.random() * kinds.reduce((sum, [, weight]) => sum + weight, 0);
   const [title, , from, to] = kinds.find(([, weight]) => (point -= weight) < 0) ?? kinds[0];
-  return { title, roubles: between(from, to) };
+  return { title, roubles: uneven(from, to) };
 }
 
 const dailyWait = () => Math.max(0, store.read("gift-at", 0) + GIFT_EVERY_MS - Date.now());
@@ -363,7 +367,7 @@ async function loadGrants() {
 /** Virtual roubles: they live only in this launcher and are not money. */
 const roubles = () => store.read("roubles", 0);
 const showRoubles = () => {
-  for (const id of ["balance", "stat-roubles"]) $(id).textContent = `${roubles().toLocaleString("ru")} ₽`;
+  for (const id of ["balance", "stat-roubles"]) $(id).textContent = `${money(roubles())} ₽`;
 };
 
 // A promo code is checked by the server: every account can use it once.
@@ -375,7 +379,7 @@ $("promo-form").addEventListener("submit", (event) => {
   guard(async () => {
     const answer = dataOf(await db.rpc("promo_redeem", { promo }));
     if (answer.error) return toast(answer.error);
-    store.write("roubles", roubles() + answer.roubles);
+    addRoubles(answer.roubles);
     showRoubles();
     $("promo-input").value = "";
     toast(`Промокод принят: +${answer.roubles} ₽.`);
@@ -481,11 +485,24 @@ $("gift-dialog").addEventListener("click", (event) => {
 /** What lies on the table now. */
 function giftCards() {
   let cards = store.read("gift-cards", null);
-  if (!Array.isArray(cards) || cards.length !== 3) {
+  // Cards dealt by an earlier version with round amounts are dealt again.
+  if (!Array.isArray(cards) || cards.length !== 3 || cards.every((card) => Number.isInteger(card.roubles))) {
     cards = [rollGift(), rollGift(), rollGift()];
     store.write("gift-cards", cards);
   }
   return cards;
+}
+
+/** The won number runs up to its value while the card turns. */
+function countUp(box, value) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const start = performance.now();
+  const step = (now) => {
+    const done = Math.min((now - start) / 900, 1);
+    box.textContent = `+${money(done < 1 ? Math.round(value * (1 - (1 - done) ** 3) * 100) / 100 : value)} ₽`;
+    if (done < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 /** Gives the chosen card and shows what the other two held. */
@@ -500,14 +517,16 @@ async function takeGift(chosen) {
   } else store.write("gift-at", Date.now());
   const cards = giftCards();
   store.write("gift-cards", null);
-  store.write("roubles", roubles() + cards[chosen].roubles);
+  addRoubles(cards[chosen].roubles);
   [...$("gift-cards").children].forEach((button, index) => {
     const card = cards[index];
     const kind = Object.keys(RARITY).find((key) => RARITY[key][0] === card.title) ?? "common";
     button.disabled = true;
     button.className = `gift-card open ${kind}${index === chosen ? " chosen" : ""}`;
-    button.setAttribute("aria-label", `${card.title}: +${card.roubles} ₽`);
-    button.querySelector(".gift-face").append(giftPicture(kind), el("strong", {}, `+${card.roubles} ₽`), el("span", { className: "gift-pill" }, card.title));
+    button.setAttribute("aria-label", `${card.title}: +${money(card.roubles)} ₽`);
+    const prize = el("strong", {}, `+${money(card.roubles)} ₽`);
+    button.querySelector(".gift-face").append(giftPicture(kind), prize, el("span", { className: "gift-pill" }, card.title));
+    if (index === chosen) countUp(prize, card.roubles);
   });
   $("gift-cards").classList.add("done");
   tickGift();

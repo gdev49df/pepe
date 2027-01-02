@@ -755,6 +755,11 @@ $("version-button").addEventListener("click", async (event) => {
   $("menu-search").value = "";
   menuPane = builds.length ? "builds" : "versions";
   drawMenuBuilds();
+  // The cards slide in one after another, but only when the menu opens.
+  [...$("menu-list").children].forEach((row, index) => {
+    row.style.setProperty("--i", Math.min(index, 8));
+    row.classList.add("enter");
+  });
   $("version-menu").hidden = false;
   $("version-button").setAttribute("aria-expanded", "true");
   drawVersionMenu();

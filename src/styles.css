@@ -952,3 +952,39 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .menu-build[aria-pressed="true"]::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--acc); }
 .menu-build[aria-pressed="true"] i { border-color: var(--acc); background: var(--acc); }
 .menu-build[aria-pressed="true"] small { color: #c9c4ea; }
+
+/* Movement in the build menu. */
+.version-menu:not([hidden]) { animation: menu-in 0.28s cubic-bezier(0.2, 1.2, 0.3, 1); }
+@keyframes menu-in { from { opacity: 0; transform: translateY(16px) scale(0.94); } }
+.menu-build.enter { animation: row-in 0.34s calc(var(--i) * 55ms + 60ms) cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+@keyframes row-in { from { opacity: 0; transform: translateX(-18px); } }
+.menu-pane:not([hidden]) { animation: pane-in 0.22s ease-out; }
+@keyframes pane-in { from { opacity: 0; transform: translateY(8px); } }
+.version-menu > .segmented button { transition: color 0.2s, border-color 0.25s; }
+.menu-icon { transition: scale 0.2s cubic-bezier(0.2, 1.8, 0.4, 1), rotate 0.2s; }
+.menu-build:hover .menu-icon { scale: 1.12; rotate: -8deg; }
+.menu-build i { transition: background-color 0.2s, border-color 0.2s, scale 0.2s; }
+.menu-build:hover i { scale: 1.12; }
+.menu-build:active { scale: 0.98; }
+.menu-build[aria-pressed="true"] i { animation: check-in 0.4s 0.25s cubic-bezier(0.2, 2, 0.4, 1) backwards; }
+@keyframes check-in { from { scale: 0.2; } }
+.menu-top .btn svg { transition: rotate 0.25s; }
+.menu-top .btn:hover svg { rotate: 90deg; }
+.version-button svg { transition: rotate 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.version-button[aria-expanded="true"] svg { rotate: 180deg; }
+/* Movement of the gift cards: they are dealt, float, shine and the chosen one jumps. */
+.gift-card { animation: gift-deal 0.55s calc(var(--n) * 130ms) cubic-bezier(0.2, 1.2, 0.3, 1) backwards; }
+@keyframes gift-deal { from { opacity: 0; transform: translateY(70px) rotate(calc((var(--n) - 1) * 14deg)) scale(0.7); } }
+.gift-card:not(.open):not(:disabled) .gift-inner { animation: gift-float 3s calc(var(--n) * -0.8s) ease-in-out infinite alternate; }
+@keyframes gift-float { from { translate: 0 -3px; } to { translate: 0 4px; } }
+.gift-back { overflow: hidden; }
+.gift-card:not(:disabled) .gift-back { background: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.09) 50%, transparent 62%) 0 0 / 300% 100%, #19181e; animation: gift-shine 3.2s calc(var(--n) * 0.25s) ease-in-out infinite; }
+@keyframes gift-shine { 0%, 45% { background-position: 100% 0, 0 0; } 100% { background-position: -20% 0, 0 0; } }
+.gift-card.chosen { animation: gift-win 0.8s 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes gift-win { 40% { scale: 1.09; } }
+.gift-card.chosen .gift-face { animation: gift-glow 1.6s 0.6s ease-in-out infinite alternate; }
+@keyframes gift-glow { from { box-shadow: 0 0 6px color-mix(in srgb, var(--tone) 30%, transparent); } to { box-shadow: 0 0 26px color-mix(in srgb, var(--tone) 75%, transparent); } }
+.gift-face strong { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .version-menu:not([hidden]), .menu-build.enter, .menu-pane:not([hidden]), .menu-build[aria-pressed="true"] i, .gift-card, .gift-card.chosen, .gift-card .gift-inner, .gift-card .gift-back, .gift-card.chosen .gift-face { animation: none !important; }
+}
