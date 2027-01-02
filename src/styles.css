@@ -1013,3 +1013,30 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .opens-profile { cursor: pointer; }
 .opens-profile:hover { filter: brightness(1.2); }
 .person .chat-open { min-width: 36px; padding: 0 9px; }
+
+/* News on the home page. */
+.news-card { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 10px 30px 10px 10px; border: 1px solid #2b2a32; border-radius: 14px; background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(10px); animation: news-in 0.35s ease-out; }
+.news-card[hidden] { display: none; }
+@keyframes news-in { from { opacity: 0; translate: 0 -8px; } }
+@media (prefers-reduced-motion: reduce) { .news-card { animation: none; } }
+.news-picture { display: grid; place-items: center; width: 76px; height: 58px; flex: none; overflow: hidden; border-radius: 9px; background: linear-gradient(135deg, color-mix(in srgb, var(--acc) 55%, var(--card)), var(--card)); }
+.news-picture img { width: 100%; height: 100%; object-fit: cover; }
+.news-picture svg { width: 26px; height: 26px; }
+.news-body { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.news-head { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.news-chip { padding: 1px 8px; border-radius: 6px; background: color-mix(in srgb, var(--acc) 24%, transparent); color: #c9c0ff; font-size: 11px; font-weight: 700; }
+.news-body strong, .news-body p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.news-body p { color: var(--muted); font-size: 12px; }
+.news-actions { display: grid; justify-items: center; gap: 4px; flex: none; }
+.news-actions .btn { min-height: 32px; }
+#news-all { color: var(--muted); font-size: 11px; }
+#news-close { position: absolute; top: 4px; right: 8px; color: var(--muted); font-size: 18px; line-height: 1; }
+#tab-play.has-news > .mc-name { top: 94px; }
+#tab-play.has-news .home-character { top: 84px; }
+.news-dialog { width: 460px; }
+.news-dialog form { display: grid; gap: 12px; }
+.news-list { display: grid; gap: 10px; max-height: 60vh; overflow-y: auto; }
+.news-item { display: grid; justify-items: start; gap: 6px; padding: 12px; border: 1px solid #2b2a32; border-radius: 12px; background: var(--card); }
+.news-item h3, .news-item p { margin: 0; }
+.news-item p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.news-item small { color: var(--muted); }
