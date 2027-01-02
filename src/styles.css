@@ -1039,3 +1039,11 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .update-screen { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; text-align: center; background: rgb(21 20 22 / 0.94); }
 .update-screen[hidden], .update-button[hidden] { display: none; }
 .update-button { min-height: 30px; padding: 0 12px; }
+
+/* A build shared in the chat. */
+.shared-build { display: grid; gap: 4px; min-width: 210px; white-space: normal; }
+.shared-build small { opacity: 0.75; }
+.shared-build ul { margin: 4px 0; padding: 6px 10px; list-style: none; border-radius: 8px; background: rgb(0 0 0 / 0.22); font-size: 12px; }
+.shared-build li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shared-build li.more { opacity: 0.7; }
+.shared-build .btn { min-height: 32px; }

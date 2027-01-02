@@ -267,6 +267,40 @@ pub async fn sync_room(state: State<'_, AppState>, manifest: Manifest, room_name
 }
 
 // ---------------------------------------------------------------------------
+// A build a friend sent in the chat
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Installed {
+    build_id: String,
+    /// Mods that are not on Modrinth and could not be downloaded.
+    missing: Vec<String>,
+}
+
+/// Always makes a new build, so that no own build is ever changed.
+#[tauri::command]
+pub async fn install_shared(state: State<'_, AppState>, manifest: Manifest, name: String) -> Result<Installed, String> {
+    let _one = state.mod_lock.lock().await;
+    check_manifest(&manifest)?;
+    let name: String = name.trim().chars().take(32).collect();
+    let build = builds::create(&state.game_root, &name, &manifest.version, &manifest.loader)?;
+    let folder = builds::folder(&state.game_root, &build.id)?;
+    let (wanted, missing): (Vec<RoomMod>, Vec<RoomMod>) =
+        manifest.mods.into_iter().partition(|m| m.url.starts_with(modrinth::FILE_SERVER));
+    for item in wanted {
+        let download = Download {
+            url: item.url,
+            path: folder.join("mods").join(&item.file),
+            sha1: Some(item.sha1),
+            size: Some(item.size),
+        };
+        minecraft::download_file(&state.client, &download).await?;
+    }
+    Ok(Installed { build_id: build.id, missing: missing.into_iter().map(|m| m.title).collect() })
+}
+
+// ---------------------------------------------------------------------------
 // The room server
 // ---------------------------------------------------------------------------
 

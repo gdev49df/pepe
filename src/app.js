@@ -2237,7 +2237,7 @@ function receiveMessage(message) {
   }
   unread[message.sender_id] = (unread[message.sender_id] ?? 0) + 1;
   const sender = friends.find((friend) => friend.profile.id === message.sender_id);
-  if (sender) toast(`${sender.profile.username}: ${message.content.slice(0, 80)}`);
+  if (sender) toast(`${sender.profile.username}: ${plainText(message.content).slice(0, 80)}`);
   drawPeople();
 }
 
@@ -2271,7 +2271,7 @@ $("chat-form").addEventListener("submit", async (event) => {
 let replyTo = "";
 
 function setReply(text) {
-  replyTo = text.replace(/^> .*\n/, "").replace(/\s+/g, " ").slice(0, 120);
+  replyTo = plainText(text).replace(/^> .*\n/, "").replace(/\s+/g, " ").slice(0, 120);
   $("chat-reply").hidden = !replyTo;
   $("chat-reply").firstElementChild.textContent = replyTo;
 }
@@ -2280,6 +2280,8 @@ $("chat-reply-cancel").addEventListener("click", () => setReply(""));
 const INVITE = /^Комната «(.*)», код ([A-Z0-9]{8})$/;
 
 function messageBody(message) {
+  const shared = message.content.match(BUILD_TAG);
+  if (shared) return buildMessage(message, shared[1]);
   const invite = message.content.match(INVITE);
   if (invite) {
     const join = el("button", { type: "button", class: "btn", onclick: () => guard(() => askToJoin(invite[2])) }, "Войти");
@@ -2294,7 +2296,7 @@ function messageActions(message) {
     "span",
     { class: "message-actions" },
     el("button", { type: "button", onclick: () => (setReply(message.content), $("chat-input").focus()) }, "Ответить"),
-    el("button", { type: "button", onclick: () => guard(() => copyText(message.content, "Сообщение скопировано.")) }, "Копировать"),
+    el("button", { type: "button", onclick: () => guard(() => copyText(plainText(message.content), "Сообщение скопировано.")) }, "Копировать"),
   );
 }
 
@@ -2316,11 +2318,7 @@ $("chat-invite").addEventListener("click", () => {
   if (!room?.host) return toast("Сначала создайте комнату на вкладке «Комнаты».");
   sendMessage(inviteText());
 });
-$("chat-build").addEventListener("click", () => {
-  const build = currentBuild();
-  if (!build) return toast("Сначала создайте сборку.");
-  sendMessage(`Моя сборка: ${build.name}, ${describeVersion(build)}, ${describeContent(build).toLowerCase()}`);
-});
+$("chat-build").addEventListener("click", () => guard(shareBuild));
 $("chat-search").addEventListener("input", () => drawChat());
 setupComposer($("chat-input"), $("chat-form"));
 

@@ -411,6 +411,7 @@ pub fn run() {
             rooms::room_manifest,
             rooms::plan_room_sync,
             rooms::sync_room,
+            rooms::install_shared,
             rooms::create_room,
             rooms::find_room,
             rooms::join_room,
