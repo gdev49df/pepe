@@ -882,13 +882,10 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .launch-button:hover:not(:disabled) { background-position: 100% 0; box-shadow: 0 14px 36px color-mix(in srgb, var(--acc) 65%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -4px 0 rgb(0 0 0 / 0.24); translate: 0 -2px; }
 .launch-button:active:not(:disabled) { translate: 0 1px; box-shadow: 0 4px 14px color-mix(in srgb, var(--acc) 40%, transparent), inset 0 -1px 0 rgb(0 0 0 / 0.24); }
 .launch-button:disabled { background: var(--hover); box-shadow: none; }
-.launch-button:disabled::after, .launch-button:disabled .launch-go { display: none; }
+.launch-button:disabled::after { display: none; }
 .launch-button small { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; opacity: 0.78; }
 .launch-button small:empty { display: none; }
 .launch-button b { font-size: 18px; text-shadow: 0 2px 0 rgb(0 0 0 / 0.22); }
-.launch-go { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: #fff; color: var(--acc); transition: scale 0.2s; }
-.launch-go svg { width: 18px; height: 18px; margin-left: 2px; fill: currentColor; }
-.launch-button:hover:not(:disabled) .launch-go { scale: 1.1; }
 .launch-row .version-button { top: 15px; z-index: 1; background: rgb(20 18 30 / 0.82); color: #fff; transition: translate 0.12s; }
 .launch-row:has(.launch-button:hover:not(:disabled)) .version-button { translate: 0 -2px; }
 @media (prefers-reduced-motion: reduce) { .launch-button::after { animation: none; display: none; } }
