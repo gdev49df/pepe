@@ -2097,7 +2097,7 @@ $("add-friend").addEventListener("submit", async (event) => {
   });
   $("add-friend-button").disabled = false;
 });
-$("copy-code").addEventListener("click", () => copyText(me.friend_code, "Код дружбы скопирован."));
+for (const id of ["copy-code", "copy-code-profile"]) $(id).addEventListener("click", () => copyText(me.friend_code, "Код дружбы скопирован."));
 
 // ----- Chat -----
 
@@ -2307,6 +2307,7 @@ async function openProfileTab() {
 function drawProfile() {
   $("profile-guest").hidden = Boolean(me);
   $("profile-card").hidden = !me;
+  $("promo-form").hidden = !me;
   if (!me) return;
   const level = levelOf(me);
   const hours = me.play_seconds / 3600;

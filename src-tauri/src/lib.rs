@@ -394,7 +394,6 @@ pub fn run() {
             tools::set_boost,
             tools::setup_voice_chat,
             tools::get_stats,
-            tools::save_card,
             tools::memory_info,
             tools::list_mod_files,
             tools::toggle_mod,

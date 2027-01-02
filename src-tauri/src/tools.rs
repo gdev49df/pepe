@@ -441,18 +441,6 @@ pub fn get_stats(state: State<'_, AppState>) -> Stats {
     read_stats(&state.game_root)
 }
 
-/// Saves the profile card (a PNG made in the window) to the launcher folder.
-#[tauri::command]
-pub fn save_card(state: State<'_, AppState>, png: String) -> Result<(), String> {
-    use base64::Engine;
-    let data = png.strip_prefix("data:image/png;base64,").ok_or("Это не картинка.")?;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "Это не картинка.")?;
-    let folder = state.game_root.join("cards");
-    std::fs::create_dir_all(&folder).map_err(disk_error)?;
-    std::fs::write(folder.join(format!("profile-{}.png", now())), bytes).map_err(disk_error)?;
-    tauri_plugin_opener::open_path(&folder, None::<&str>).map_err(|e| format!("Не удалось открыть папку: {e}"))
-}
-
 /// Megabytes for the game, from the free memory and the size of the build.
 pub fn choose_ram(free_mb: u64, total_mb: u64, loader: &str, mods: usize) -> u32 {
     let wanted: u64 = match (loader, mods) {

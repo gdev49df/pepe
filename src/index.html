@@ -222,17 +222,22 @@
             </div>
             <div class="setting row"><span class="hint">Время в игре</span><strong id="my-time"></strong></div>
             <div class="setting row"><span class="hint">Друзей</span><strong id="my-friends"></strong></div>
-            <div class="setting row"><span class="hint">Код дружбы</span><strong id="my-code-profile"></strong></div>
+            <button id="copy-code-profile" type="button" class="setting row copy-row" title="Нажмите, чтобы скопировать"><span class="hint">Код дружбы</span><strong><span id="my-code-profile"></span><svg><use href="#i-copy" /></svg></strong></button>
           </div>
+          <form id="promo-form" class="profile-card" hidden>
+            <h2>Промокод</h2>
+            <div class="promo-row">
+              <input id="promo-input" type="text" maxlength="32" placeholder="Введите промокод" aria-label="Промокод" autocomplete="off" spellcheck="false" required />
+              <button id="promo-send" class="btn primary">Активировать</button>
+            </div>
+          </form>
           <div class="profile-card">
             <h2>Статистика</h2>
-            <div class="setting row"><span class="hint">Виртуальные рубли</span><strong id="stat-roubles"></strong></div>
+            <div class="setting row"><span class="hint">Рубли</span><strong id="stat-roubles"></strong></div>
             <div class="setting row"><span class="hint">Всего в игре</span><strong id="stat-time"></strong></div>
             <div class="setting row"><span class="hint">Запусков</span><strong id="stat-launches"></strong></div>
             <div class="setting row"><span class="hint">Первый вход в игру</span><strong id="stat-first"></strong></div>
-            <div class="setting row"><span class="hint">Любимые моды</span><strong id="stat-mods"></strong></div>
             <div id="stat-builds" class="side-list"></div>
-            <button id="share-card" class="btn"><svg><use href="#i-image" /></svg>Карточка игрока (картинка)</button>
           </div>
         </section>
 

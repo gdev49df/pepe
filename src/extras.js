@@ -25,23 +25,6 @@ function showLogo() {
   document.querySelector(".brand .logo").replaceWith(mark);
 }
 
-/** The logo as a loaded picture, for the player card. */
-async function logoPicture() {
-  const picture = new Image();
-  {
-    const mark = logoSvg();
-    mark.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    mark.setAttribute("width", "256");
-    mark.setAttribute("height", "256");
-    // Shades that follow the accent colour need real colours outside the page.
-    const accent = getComputedStyle(document.documentElement).getPropertyValue("--acc").trim() || "#6246e3";
-    for (const path of mark.querySelectorAll("path[class]")) path.setAttribute("fill", path.getAttribute("class") === "w" ? "#fff" : accent);
-    picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(mark))}`;
-  }
-  await picture.decode();
-  return picture;
-}
-
 // ---------------------------------------------------------------------------
 // The icon of the AI assistant, chosen on the admin page of the worker
 // ---------------------------------------------------------------------------
@@ -177,20 +160,7 @@ function totals() {
   };
 }
 
-/** Mods of the builds that were played the longest. */
-async function favouriteMods() {
-  const best = [...builds].sort((a, b) => played(b.id).seconds - played(a.id).seconds).slice(0, 3);
-  const scores = new Map();
-  for (const build of best) {
-    if (!played(build.id).seconds) continue;
-    for (const mod of await invoke("list_installed_mods", { buildId: build.id })) {
-      scores.set(mod.title, (scores.get(mod.title) ?? 0) + played(build.id).seconds);
-    }
-  }
-  return [...scores].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([title]) => title);
-}
-
-async function drawStats() {
+function drawStats() {
   if (currentTab !== "profile") return;
   const all = totals();
   $("stat-time").textContent = hours(all.seconds);
@@ -202,42 +172,7 @@ async function drawStats() {
       .sort((a, b) => played(b.id).seconds - played(a.id).seconds)
       .map((build) => el("div", { class: "setting row" }, el("span", {}, build.name), el("span", { class: "hint" }, `${hours(played(build.id).seconds)} · ${played(build.id).launches} запусков`))),
   );
-  const mods = await favouriteMods().catch(() => []);
-  $("stat-mods").textContent = mods.join(", ") || "пока нет";
 }
-
-/** Draws the profile card and saves it as a picture. */
-$("share-card").addEventListener("click", () =>
-  guard(async () => {
-    const all = totals();
-    const mods = await favouriteMods();
-    const canvas = el("canvas", { width: 900, height: 500 });
-    const paint = canvas.getContext("2d");
-    const accent = getComputedStyle(document.documentElement).getPropertyValue("--acc").trim();
-    const back = paint.createLinearGradient(0, 0, 900, 500);
-    back.addColorStop(0, "#0c0c0d");
-    back.addColorStop(1, accent);
-    paint.fillStyle = back;
-    paint.fillRect(0, 0, 900, 500);
-    const write = (text, x, y, size, color = "#fff", weight = 700) => {
-      paint.font = `${weight} ${size}px Inter, sans-serif`;
-      paint.fillStyle = color;
-      paint.fillText(text, x, y, 820);
-    };
-    const picture = await logoPicture();
-    paint.drawImage(picture, 42, 30, 64, 64);
-    write("ExLauncher", 118, 74, 34);
-    write(settings.username, 48, 160, 64);
-    [["Время в игре", hours(all.seconds)], ["Запусков", String(all.launches)], ["Сборок", String(builds.length)]].forEach(([label, value], i) => {
-      write(value, 48 + i * 280, 270, 48);
-      write(label, 48 + i * 280, 305, 20, "#c9c9d0", 400);
-    });
-    write(`Играет с ${dateText(all.first)}`, 48, 390, 24, "#e4e4e7", 600);
-    write(mods.length ? `Любимые моды: ${mods.slice(0, 3).join(", ")}` : "", 48, 436, 22, "#c9c9d0", 400);
-    await invoke("save_card", { png: canvas.toDataURL("image/png") });
-    toast("Карточка сохранена.");
-  }),
-);
 
 // ---------------------------------------------------------------------------
 // Build manager
@@ -420,6 +355,22 @@ const roubles = () => store.read("roubles", 0);
 const showRoubles = () => {
   for (const id of ["balance", "stat-roubles"]) $(id).textContent = `${roubles().toLocaleString("ru")} ₽`;
 };
+
+// A promo code is checked by the server: every account can use it once.
+$("promo-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const promo = $("promo-input").value.trim();
+  if (!promo || $("promo-send").disabled) return;
+  $("promo-send").disabled = true;
+  guard(async () => {
+    const answer = dataOf(await db.rpc("promo_redeem", { promo }));
+    if (answer.error) return toast(answer.error);
+    store.write("roubles", roubles() + answer.roubles);
+    showRoubles();
+    $("promo-input").value = "";
+    toast(`Промокод принят: +${answer.roubles} ₽.`);
+  }).finally(() => ($("promo-send").disabled = false));
+});
 
 function showGift() {
   showRoubles();

@@ -917,3 +917,12 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 #tab-play::after { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none; background: repeating-conic-gradient(from 4deg at 50% 48%, color-mix(in srgb, var(--acc) 20%, transparent) 0deg, transparent 7deg, transparent 13deg, color-mix(in srgb, var(--acc) 20%, transparent) 20deg); -webkit-mask-image: radial-gradient(60% 65% at 50% 48%, #000 10%, transparent 100%); mask-image: radial-gradient(60% 65% at 50% 48%, #000 10%, transparent 100%); }
 .launch-row { width: 450px; }
 .launch-row .launch-button b { font-size: 16px; }
+
+/* Promo code and the friend code that is copied by a click. */
+.promo-row { display: flex; gap: 8px; }
+.promo-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+.promo-row input::placeholder { text-transform: none; }
+.copy-row { width: 100%; cursor: pointer; text-align: left; }
+.copy-row strong { display: inline-flex; align-items: center; gap: 8px; }
+.copy-row svg { width: 15px; height: 15px; color: var(--muted); }
+.copy-row:hover { filter: brightness(1.25); }
