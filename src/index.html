@@ -19,6 +19,7 @@
     <script src="logos.js" defer></script>
     <script src="app.js" defer></script>
     <script src="extras.js" defer></script>
+    <script src="people.js" defer></script>
     <script src="rooms.js" defer></script>
   </head>
   <body>
@@ -210,6 +211,7 @@
               <button id="change-avatar" class="big-avatar" title="Сменить аватарку" aria-label="Сменить аватарку"></button>
               <div>
                 <h1 id="my-name"></h1>
+                <div id="my-roles" class="roles"></div>
                 <p class="hint">Уровень <strong id="my-level"></strong></p>
                 <button id="change-avatar-text" class="link">Сменить аватарку</button>
                 <input id="avatar-file" type="file" accept="image/png,image/jpeg,image/webp" hidden />
@@ -478,6 +480,23 @@
       </aside>
     </div>
 
+    <dialog id="person-dialog" class="person-dialog">
+      <form method="dialog">
+        <div id="person-picture" class="person-picture"></div>
+        <h2 id="person-name" class="nick"></h2>
+        <div id="person-roles" class="roles"></div>
+        <span id="person-status" class="status"></span>
+        <div class="person-facts">
+          <div><small>Уровень</small><strong id="person-level"></strong></div>
+          <div><small>Время в игре</small><strong id="person-time"></strong></div>
+        </div>
+        <div id="person-join"></div>
+        <div class="person-buttons">
+          <button class="btn">Закрыть</button>
+          <button id="person-chat" type="button" class="btn primary">Написать</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="gift-dialog" class="gift-dialog" aria-labelledby="gift-title">
       <button type="button" id="gift-close" class="icon-button" data-close aria-label="Закрыть"><svg><use href="#i-close" /></svg></button>
       <div class="gift-head">

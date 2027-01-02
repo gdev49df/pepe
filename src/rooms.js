@@ -64,7 +64,7 @@ function drawFriendsNow() {
   });
   $("friends-now").replaceChildren(
     ...active.map(({ profile }) =>
-      el("div", { class: "now-item" }, playerPicture(profile), el("span", {}, el("strong", {}, profile.username), statusOf(profile).text), joinButton(profile)),
+      opensProfile(el("div", { class: "now-item" }, playerPicture(profile), el("span", {}, el("strong", {}, nickOf(profile)), statusOf(profile).text), joinButton(profile)), profile.id),
     ),
   );
   if (!active.length) $("friends-now").append(el("p", { class: "hint" }, "Никто из друзей сейчас не играет."));
@@ -90,14 +90,15 @@ function drawHomeFriends() {
     ...list.map(({ profile, status }) => {
       const server = status.kind === "playing" && status.text.startsWith("Играет на ") ? status.text.slice("Играет на ".length) : "";
       const text = server || (status.kind ? status.text : "Не в сети");
-      return el(
+      const row = el(
         "div",
         { class: `home-friend ${server ? "on-server" : ""}` },
         playerPicture(profile),
-        el("strong", { title: profile.username }, profile.username),
+        el("strong", { title: profile.username }, nickOf(profile)),
         el("small", { title: text }, text),
         joinButton(profile),
       );
+      return opensProfile(row, profile.id);
     }),
   );
   if (!list.length) box.append(el("p", { class: "hint" }, "Добавьте друзей на вкладке «Друзья»."));

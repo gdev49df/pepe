@@ -355,14 +355,13 @@ function showCharacter() {
 
 function drawAccounts() {
   const name = settings.username;
-  $("profile-name").textContent = name;
   ownAvatar($("profile-avatar"), name);
   showCharacter();
   drawSkins();
 
   $("account-name").textContent = name;
   $("account-title").textContent = name;
-  $("home-nick").textContent = name;
+  drawMyNick();
   $("account-remove").disabled = settings.accounts.length < 2;
   $("account-list").replaceChildren(
     ...settings.accounts.map((account) =>
@@ -1836,6 +1835,7 @@ async function startSocial(userId) {
     }
   }, HEARTBEAT_MS);
   showMyStatus();
+  drawMyNick();
   loadGrants().catch(() => {});
 }
 
@@ -1843,6 +1843,7 @@ async function stopSocial() {
   clearInterval(presenceTimer);
   if (me) await setPresence("offline");
   me = null;
+  drawMyNick();
   loadGrants().catch(() => {});
   friends = [];
   incoming = [];
@@ -2026,12 +2027,13 @@ function friendRow({ friendshipId, profile }) {
     { class: "person" },
     el(
       "button",
-      { class: "person-main", title: "Открыть чат", onclick: () => startChat(profile.id) },
+      { class: "person-main", title: "Открыть профиль", onclick: () => openProfile(profile.id) },
       picture,
-      el("span", {}, el("strong", {}, profile.username), el("span", { class: "level" }, `ур. ${levelOf(profile)}`), el("span", { class: `status ${status.kind}` }, status.text)),
+      el("span", {}, el("strong", {}, nickOf(profile)), el("span", { class: "level" }, `ур. ${levelOf(profile)}`), el("span", { class: `status ${status.kind}` }, status.text)),
       count ? el("span", { class: "badge" }, String(count)) : null,
     ),
     joinButton(profile),
+    el("button", { class: "btn chat-open", title: "Открыть чат", "aria-label": `Написать ${profile.username}`, onclick: () => startChat(profile.id) }, icon("send")),
     menuButton([
       ["send", "Написать", () => startChat(profile.id)],
       [
@@ -2049,7 +2051,7 @@ function requestRow({ friendshipId, profile }) {
   return el(
     "div",
     { class: "person" },
-    el("span", { class: "person-main" }, playerPicture(profile), el("strong", {}, profile.username)),
+    el("button", { class: "person-main", title: "Открыть профиль", onclick: () => openProfile(profile.id) }, playerPicture(profile), el("strong", {}, nickOf(profile))),
     mine ? null : el("button", { class: "btn install", onclick: () => guard(() => acceptRequest(friendshipId, profile.username)) }, "Принять"),
     el("button", { class: "btn danger", onclick: () => guard(() => deleteFriendship(friendshipId)) }, mine ? "Отменить" : "Отклонить"),
   );
@@ -2326,7 +2328,7 @@ function drawProfile() {
   const hours = me.play_seconds / 3600;
   const [from, to] = [hoursForLevel(level), hoursForLevel(level + 1)];
   const minutesLeft = Math.ceil((to - hours) * 60);
-  $("my-name").textContent = me.username;
+  drawMyNick();
   $("my-level").textContent = String(level);
   $("level-title").textContent = `До уровня ${level + 1}`;
   $("level-left").textContent = minutesLeft < 60 ? `ещё ${minutesLeft} мин` : `ещё ${Math.floor(minutesLeft / 60)} ч ${minutesLeft % 60} мин`;
