@@ -870,3 +870,53 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 @keyframes deal { from { opacity: 0; transform: translateY(18px); } }
 @keyframes prize { from { scale: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .gift-card, .gift-card.chosen .gift-art { animation: none; } }
+
+/* An icon on the left of every line of a build card. */
+.build-stats span { display: flex; align-items: center; gap: 7px; }
+.build-stats svg { width: 14px; height: 14px; }
+
+/* The launch button: a moving gradient, two lines of text and a round play mark. */
+.launch-button { position: relative; overflow: hidden; isolation: isolate; height: 70px; padding-right: 12px; color: #fff; background: linear-gradient(110deg, color-mix(in srgb, var(--acc) 80%, #2a1a8a), var(--acc) 45%, color-mix(in srgb, var(--acc) 70%, #ff8fd8)); background-size: 180% 100%; box-shadow: 0 10px 28px color-mix(in srgb, var(--acc) 45%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -4px 0 rgb(0 0 0 / 0.24); transition: background-position 0.5s, box-shadow 0.25s, translate 0.12s; }
+.launch-button::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.28) 50%, transparent 62%); translate: -100% 0; animation: sweep 4.5s ease-in-out infinite; }
+@keyframes sweep { 0%, 60% { translate: -100% 0; } 90%, 100% { translate: 100% 0; } }
+.launch-button:hover:not(:disabled) { background-position: 100% 0; box-shadow: 0 14px 36px color-mix(in srgb, var(--acc) 65%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -4px 0 rgb(0 0 0 / 0.24); translate: 0 -2px; }
+.launch-button:active:not(:disabled) { translate: 0 1px; box-shadow: 0 4px 14px color-mix(in srgb, var(--acc) 40%, transparent), inset 0 -1px 0 rgb(0 0 0 / 0.24); }
+.launch-button:disabled { background: var(--hover); box-shadow: none; }
+.launch-button:disabled::after, .launch-button:disabled .launch-go { display: none; }
+.launch-button small { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; opacity: 0.78; }
+.launch-button small:empty { display: none; }
+.launch-button b { font-size: 18px; text-shadow: 0 2px 0 rgb(0 0 0 / 0.22); }
+.launch-go { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: #fff; color: var(--acc); transition: scale 0.2s; }
+.launch-go svg { width: 18px; height: 18px; margin-left: 2px; fill: currentColor; }
+.launch-button:hover:not(:disabled) .launch-go { scale: 1.1; }
+.launch-row .version-button { top: 15px; z-index: 1; background: rgb(20 18 30 / 0.82); color: #fff; transition: translate 0.12s; }
+.launch-row:has(.launch-button:hover:not(:disabled)) .version-button { translate: 0 -2px; }
+@media (prefers-reduced-motion: reduce) { .launch-button::after { animation: none; display: none; } }
+
+/* The button that changes the build, on the right of the launch button. */
+.launch-row { width: 396px; }
+.launch-row .launch-button { flex: 1; width: auto; min-width: 0; padding: 0 12px; gap: 10px; border-radius: 14px; }
+.launch-cube { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; background: rgb(20 18 30 / 0.82); color: #fff; }
+.launch-row .version-button { position: static; width: 58px; height: 70px; margin: 0; flex: none; border: 1px solid color-mix(in srgb, var(--acc) 35%, transparent); border-radius: 14px; background: var(--card); color: #c9c5e8; translate: none; }
+.launch-row .version-button:hover:not(:disabled) { background: var(--hover); color: #fff; }
+.launch-row:has(.launch-button:hover:not(:disabled)) .version-button { translate: none; }
+.version-button svg { width: 22px; height: 22px; }
+.version-menu { bottom: 80px; }
+.menu-pane { display: flex; flex-direction: column; gap: 8px; }
+.menu-top { display: flex; gap: 6px; }
+.menu-top .search { flex: 1; min-width: 0; }
+.menu-top .btn { flex: none; font-size: 12px; }
+.menu-list { display: grid; align-content: start; gap: 4px; max-height: 228px; overflow-y: auto; }
+.menu-build { display: flex; align-items: center; gap: 10px; min-height: 42px; flex: none; padding: 0 12px; border-radius: 9px; background: var(--raised); text-align: left; }
+.menu-build:hover { filter: brightness(1.2); }
+.menu-build strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-build small { color: var(--muted); }
+.menu-build i { width: 14px; flex: none; color: var(--good); font-style: normal; font-weight: 800; }
+.menu-build[aria-pressed="true"] { background: var(--acc); color: #fff; }
+.menu-build[aria-pressed="true"] small, .menu-build[aria-pressed="true"] i { color: #fff; }
+/* Light coming from behind the character. */
+#tab-play { isolation: isolate; }
+#tab-play::before { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none; background: radial-gradient(38% 46% at 50% 48%, color-mix(in srgb, var(--acc) 55%, transparent), transparent 100%), radial-gradient(75% 75% at 50% 48%, color-mix(in srgb, var(--acc) 22%, transparent), transparent 100%); }
+#tab-play::after { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none; background: repeating-conic-gradient(from 4deg at 50% 48%, color-mix(in srgb, var(--acc) 20%, transparent) 0deg, transparent 7deg, transparent 13deg, color-mix(in srgb, var(--acc) 20%, transparent) 20deg); -webkit-mask-image: radial-gradient(60% 65% at 50% 48%, #000 10%, transparent 100%); mask-image: radial-gradient(60% 65% at 50% 48%, #000 10%, transparent 100%); }
+.launch-row { width: 450px; }
+.launch-row .launch-button b { font-size: 16px; }

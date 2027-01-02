@@ -644,9 +644,9 @@ function buildCard(build) {
     el(
       "div",
       { class: "build-stats" },
-      el("span", {}, `Время в игре: ${hours(played(build.id).seconds)}`),
-      el("span", {}, ago(played(build.id).last)),
-      el("span", {}, describeContent(build)),
+      el("span", {}, icon("clock"), `Время в игре: ${hours(played(build.id).seconds)}`),
+      el("span", {}, icon("history"), ago(played(build.id).last)),
+      el("span", {}, icon(usesMods(build) ? "mods" : "image"), describeContent(build)),
     ),
     el("button", { class: "card-open", "aria-label": `Выбрать ${build.name}`, onclick: choose }),
   );
@@ -675,6 +675,40 @@ for (const select of document.querySelectorAll(".build-select")) {
 // ----- Quick choice of a version next to the Play button -----
 
 let quickLoader = "fabric";
+let menuPane = "builds";
+
+/** The list of my builds in the menu next to the Play button. */
+function drawMenuBuilds() {
+  for (const button of document.querySelectorAll("[data-menu]")) button.setAttribute("aria-pressed", String(button.dataset.menu === menuPane));
+  $("menu-builds").hidden = menuPane !== "builds";
+  $("menu-versions").hidden = menuPane !== "versions";
+  const wanted = $("menu-search").value.trim().toLowerCase();
+  const found = builds
+    .filter((build) => `${build.name} ${describeVersion(build)}`.toLowerCase().includes(wanted))
+    .sort((a, b) => played(b.id).last - played(a.id).last);
+  $("menu-list").replaceChildren(
+    ...found.map((build) => {
+      const chosen = build.id === settings.buildId;
+      return el(
+        "button",
+        {
+          type: "button",
+          class: "menu-build",
+          "aria-pressed": String(chosen),
+          onclick: () => {
+            selectBuild(build.id);
+            closeVersionMenu();
+          },
+        },
+        icon("cube"),
+        el("strong", {}, build.name),
+        el("small", {}, describeVersion(build)),
+        el("i", {}, chosen ? "✓" : ""),
+      );
+    }),
+  );
+  if (!found.length) $("menu-list").append(el("div", { class: "empty" }, builds.length ? "Такой сборки нет." : "Сборок пока нет."));
+}
 
 function drawVersionMenu() {
   for (const button of document.querySelectorAll("[data-quick]")) button.setAttribute("aria-pressed", String(button.dataset.quick === quickLoader));
@@ -713,6 +747,9 @@ $("version-button").addEventListener("click", async (event) => {
   }
   quickLoader = currentBuild()?.loader ?? "fabric";
   $("version-search").value = "";
+  $("menu-search").value = "";
+  menuPane = builds.length ? "builds" : "versions";
+  drawMenuBuilds();
   $("version-menu").hidden = false;
   $("version-button").setAttribute("aria-expanded", "true");
   drawVersionMenu();
@@ -723,6 +760,14 @@ $("version-button").addEventListener("click", async (event) => {
 });
 $("version-menu").addEventListener("click", (event) => event.stopPropagation());
 $("version-search").addEventListener("input", drawVersionMenu);
+$("menu-search").addEventListener("input", drawMenuBuilds);
+$("menu-new").addEventListener("click", closeVersionMenu);
+for (const button of document.querySelectorAll("[data-menu]")) {
+  button.addEventListener("click", () => {
+    menuPane = button.dataset.menu;
+    drawMenuBuilds();
+  });
+}
 for (const button of document.querySelectorAll("[data-quick]")) {
   button.addEventListener("click", () => {
     quickLoader = button.dataset.quick;

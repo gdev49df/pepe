@@ -30,6 +30,9 @@
       <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></symbol>
       <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" /></symbol>
       <symbol id="i-image" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.500 8.500v.1" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2" /></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" /></symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h16l-4-4M20 16H4l4 4" /></symbol>
       <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-5 4-7 8-7s8 2 8 7" /></symbol>
       <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 3a6 6 0 00-6 6v4l-2 3h16l-2-3V9a6 6 0 00-6-6zM10 19a2 2 0 004 0" /></symbol>
       <symbol id="i-swords" viewBox="0 0 24 24"><path d="M4 4l11 11M4 4v3l11 11M4 4h3l11 11M20 4L9 15M20 4v3L9 18M20 4h-3L6 15M13 20l6-6M5 14l6 6" /></symbol>
@@ -117,9 +120,21 @@
               <div class="launch-line small"><span id="launch-file"></span><span id="launch-size"></span></div>
             </div>
             <div class="launch-row">
-              <button id="launch" class="launch-button"><span><b id="launch-label">Играть</b><small id="launch-version"></small></span></button>
-              <button id="version-button" class="version-button" aria-label="Выбрать версию и сборку" title="Выбрать версию" aria-expanded="false"><svg><use href="#i-cube" /></svg></button>
+              <button id="launch" class="launch-button"><i class="launch-cube" aria-hidden="true"><svg><use href="#i-cube" /></svg></i><span><b id="launch-label">Играть</b><small id="launch-version"></small></span><i class="launch-go" aria-hidden="true"><svg><use href="#i-play" /></svg></i></button>
+              <button id="version-button" class="version-button" aria-label="Сменить сборку или версию" title="Сменить сборку" aria-expanded="false"><svg><use href="#i-swap" /></svg></button>
               <div id="version-menu" class="version-menu" hidden>
+                <div class="segmented" role="group" aria-label="Что выбрать">
+                  <button data-menu="builds">Мои сборки</button>
+                  <button data-menu="versions">Версии</button>
+                </div>
+                <div id="menu-builds" class="menu-pane">
+                  <div class="menu-top">
+                    <div class="search"><svg><use href="#i-search" /></svg><input id="menu-search" type="search" placeholder="Поиск сборок" aria-label="Поиск сборок" autocomplete="off" /></div>
+                    <button id="menu-new" type="button" class="btn new-build"><svg><use href="#i-plus" /></svg>Новая сборка</button>
+                  </div>
+                  <div id="menu-list" class="menu-list"></div>
+                </div>
+                <div id="menu-versions" class="menu-pane" hidden>
                 <div class="segmented" role="group" aria-label="Загрузчик">
                   <button data-quick="fabric">Fabric</button>
                   <button data-quick="forge">Forge</button>
@@ -128,6 +143,7 @@
                 </div>
                 <div class="search"><svg><use href="#i-search" /></svg><input id="version-search" type="search" placeholder="Найти версию" aria-label="Найти версию" autocomplete="off" /></div>
                 <div id="version-list" class="version-list"></div>
+                </div>
               </div>
             </div>
           </div>
