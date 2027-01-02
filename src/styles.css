@@ -947,7 +947,7 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .menu-icon.forge, .loader-tag.forge b { --tint: #8fb4ff; }
 .menu-icon.neoforge, .loader-tag.neoforge b { --tint: #ffa45c; }
 .menu-icon.vanilla, .loader-tag.vanilla b { --tint: #7fdc8c; }
-.menu-build i { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border: 2px solid #3a3946; border-radius: 50%; color: #fff; font-size: 11px; }
+.menu-build i { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border: 2px solid #3a3946; border-radius: 8px; color: #fff; font-size: 11px; }
 .menu-build[aria-pressed="true"] { border-color: var(--acc); background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 34%, #1d1c23), #1d1c23); color: #fff; }
 .menu-build[aria-pressed="true"]::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--acc); }
 .menu-build[aria-pressed="true"] i { border-color: var(--acc); background: var(--acc); }
