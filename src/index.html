@@ -214,6 +214,34 @@
         </section>
 
         <!-- ============ PROFILE ============ -->
+        <section id="tab-person" class="tab" hidden>
+          <div class="person-top">
+            <button id="person-back" type="button" class="btn">← Назад</button>
+            <h1>Профиль игрока</h1>
+          </div>
+          <div class="profile-card">
+            <div class="profile-main">
+              <span id="person-picture" class="big-avatar"></span>
+              <div>
+                <h1 id="person-name"></h1>
+                <div id="person-roles" class="roles"></div>
+                <p class="hint">Уровень <strong id="person-level"></strong></p>
+                <span id="person-status" class="status"></span>
+              </div>
+            </div>
+            <div class="setting">
+              <div class="setting-head"><strong id="person-level-title"></strong><span id="person-level-left" class="hint"></span></div>
+              <div class="progress"><div id="person-level-fill"></div></div>
+            </div>
+            <div class="setting row"><span class="hint">Время в игре</span><strong id="person-time"></strong></div>
+          </div>
+          <div class="profile-card">
+            <h2>Действия</h2>
+            <button id="person-chat" type="button" class="btn primary">Написать</button>
+            <div id="person-join"></div>
+            <p id="person-note" class="hint">Чат и вход в игру доступны друзьям.</p>
+          </div>
+        </section>
         <section id="tab-profile" class="tab" hidden>
           <h1>Мой профиль</h1>
           <div id="profile-guest" class="empty">
@@ -499,23 +527,6 @@
         <h2>Новости</h2>
         <div id="news-list" class="news-list"></div>
         <button class="btn">Закрыть</button>
-      </form>
-    </dialog>
-    <dialog id="person-dialog" class="person-dialog">
-      <form method="dialog">
-        <div id="person-picture" class="person-picture"></div>
-        <h2 id="person-name" class="nick"></h2>
-        <div id="person-roles" class="roles"></div>
-        <span id="person-status" class="status"></span>
-        <div class="person-facts">
-          <div><small>Уровень</small><strong id="person-level"></strong></div>
-          <div><small>Время в игре</small><strong id="person-time"></strong></div>
-        </div>
-        <div id="person-join"></div>
-        <div class="person-buttons">
-          <button class="btn">Закрыть</button>
-          <button id="person-chat" type="button" class="btn primary">Написать</button>
-        </div>
       </form>
     </dialog>
     <dialog id="gift-dialog" class="gift-dialog" aria-labelledby="gift-title">

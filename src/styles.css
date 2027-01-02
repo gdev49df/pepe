@@ -1000,16 +1000,6 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .role.dev { background: rgb(139 123 255 / 0.22); color: #c9c0ff; }
 .role.beta { background: rgb(79 209 197 / 0.18); color: #6fe3d5; }
 #my-roles { margin: 2px 0 6px; }
-.person-dialog { width: 320px; text-align: center; }
-.person-dialog form { display: grid; justify-items: center; gap: 10px; }
-.person-picture .avatar { width: 80px; height: 80px; font-size: 32px; }
-.person-dialog .roles { justify-content: center; }
-.person-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
-.person-facts div { display: grid; gap: 2px; padding: 10px; border: 1px solid #2b2a32; border-radius: 12px; background: var(--card); }
-.person-facts small { color: var(--muted); }
-#person-join:empty { display: none; }
-.person-buttons { display: flex; gap: 8px; width: 100%; }
-.person-buttons .btn { flex: 1; }
 .opens-profile { cursor: pointer; }
 .opens-profile:hover { filter: brightness(1.2); }
 .person .chat-open { min-width: 36px; padding: 0 9px; }
@@ -1040,3 +1030,12 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 .news-item h3, .news-item p { margin: 0; }
 .news-item p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .news-item small { color: var(--muted); }
+
+/* Another player's page, laid out like "My profile". */
+#tab-person:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; align-items: start; gap: 14px; width: 100%; max-width: 860px; margin-inline: auto; }
+#tab-person .profile-card { max-width: none; margin-top: 0; }
+.person-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+.person-top h1 { margin: 0; }
+#person-picture .avatar { width: 100%; height: 100%; border-radius: inherit; font-size: 34px; }
+#person-join:empty { display: none; }
+#person-join .btn { width: 100%; }

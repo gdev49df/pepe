@@ -2015,6 +2015,7 @@ function drawPeople() {
   if (partner) showStatus($("chat-status"), partner.profile);
   showBadge();
   drawFriendsNow();
+  if (currentTab === "person") drawPerson();
 }
 
 function friendRow({ friendshipId, profile }) {
