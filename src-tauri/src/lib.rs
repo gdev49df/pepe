@@ -15,6 +15,7 @@ mod minecraft;
 mod modrinth;
 mod rooms;
 mod tools;
+mod update;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -319,6 +320,11 @@ fn hide_to_tray(app: AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // After an update the previous launcher needs a moment to close.
+    if std::env::args().any(|arg| arg == update::AFTER_UPDATE) {
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    update::clean_up();
     tauri::Builder::default()
         // A second start only brings the hidden window back.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
@@ -371,6 +377,8 @@ pub fn run() {
             open_folder,
             open_link,
             get_steve_skin,
+            update::check_update,
+            update::install_update,
             builds::list_builds,
             builds::create_build,
             builds::rename_build,

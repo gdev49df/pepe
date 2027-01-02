@@ -1034,3 +1034,8 @@ dialog { border-color: #3a3845; border-radius: 16px; }
 #person-picture .avatar { width: 100%; height: 100%; border-radius: inherit; font-size: 34px; }
 #person-join:empty { display: none; }
 #person-join .btn { width: 100%; }
+
+/* Self-update. */
+.update-screen { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; text-align: center; background: rgb(21 20 22 / 0.94); }
+.update-screen[hidden], .update-button[hidden] { display: none; }
+.update-button { min-height: 30px; padding: 0 12px; }

@@ -323,11 +323,14 @@ async function analyzeCrash(buildId, log) {
     }
     $("crash").close();
     await loadBuilds();
-    toast("Готово. Запустите игру ещё раз.");
+    // One click: fix and start again.
+    if (buildId !== settings.buildId) return toast("Готово. Запустите игру ещё раз.");
+    if (fix.kind === "disable") toast("Мод отключён. Включить обратно можно в «Установлено».");
+    await launch();
   };
   $("crash-fixes").replaceChildren(
     ...found.fixes.map((fix) =>
-      el("button", { class: "btn install", onclick: (event) => ((event.currentTarget.disabled = true), guard(() => apply(fix))) }, fix.label),
+      el("button", { class: "btn install", onclick: (event) => ((event.currentTarget.disabled = true), guard(() => apply(fix))) }, `${fix.label} и запустить`),
     ),
   );
 }

@@ -22,6 +22,7 @@
     <script src="people.js" defer></script>
     <script src="rooms.js" defer></script>
     <script src="news.js" defer></script>
+    <script src="update.js" defer></script>
   </head>
   <body>
     <!-- Icons used on the page -->
@@ -77,6 +78,7 @@
       </button>
       <span class="divider" aria-hidden="true"></span>
       <div class="bell-box">
+        <button id="update-button" class="btn primary update-button" hidden>Обновить</button>
         <button id="bell" class="icon-button" aria-label="Уведомления" aria-expanded="false"><svg><use href="#i-bell" /></svg><i id="bell-dot" class="bell-dot" hidden></i></button>
         <div id="bell-menu" class="bell-menu" hidden></div>
       </div>
@@ -522,6 +524,7 @@
       </aside>
     </div>
 
+    <div id="update-screen" class="update-screen" hidden><div><strong>Обновляю ExLauncher</strong><p class="hint">Лаунчер перезапустится сам.</p></div></div>
     <dialog id="news-dialog" class="news-dialog">
       <form method="dialog">
         <h2>Новости</h2>

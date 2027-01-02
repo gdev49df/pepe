@@ -162,6 +162,16 @@ const CharacterView=(()=>{
     try{if(!gl)init();if(gl.isContextLost()){gl=null;meshes={};skinMesh=null;skinKey='';return;}list.forEach(c=>draw(c,now));}
     catch(err){failed=true;console.error('CharacterView',err);list.forEach(c=>{const g=c.getContext('2d');c.width=c.clientWidth;c.height=c.clientHeight;g.fillStyle='#8e8e93';g.font='13px sans-serif';g.textAlign='center';g.fillText('3D недоступно: включите ускорение видеокарты',c.width/2,c.height/2);});}}
   V.start=()=>{if(!V.on){V.on=true;requestAnimationFrame(loop);}};
-  V.readSkin=file=>new Promise((ok,no)=>{const r=new FileReader();r.onerror=()=>no('Не удалось прочитать файл');r.onload=()=>{const im=new Image();im.onerror=()=>no('Это не картинка');im.onload=()=>im.width===64&&(im.height===64||im.height===32)?ok(r.result):no('Нужен скин PNG 64×64 или 64×32');im.src=r.result;};r.readAsDataURL(file);});
+  // A skin the way Minecraft shows it: 64×64 or old 64×32, HD skins are scaled down.
+  // Old skins often have a solid hat layer (a black box on the head), and some skins have holes in the body.
+  V.cleanSkin=image=>{const k=image.width/64;if(!Number.isInteger(k)||k<1||k>32||(image.height!==image.width&&image.height*2!==image.width))return '';
+    const h=image.height/k,c=document.createElement('canvas');c.width=64;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});
+    g.imageSmoothingEnabled=false;g.drawImage(image,0,0,64,h);
+    const data=g.getImageData(0,0,64,h),px=data.data,each=(x0,y0,x1,y1,act)=>{for(let y=y0;y<Math.min(y1,h);y++)for(let x=x0;x<x1;x++)act((y*64+x)*4+3);};
+    if(h===32){let solid=true;each(32,0,64,16,i=>{if(px[i]<128)solid=false;});if(solid)each(32,0,64,16,i=>px[i]=0);}
+    // Head, body and legs are always solid in the game. Arms are left alone: their empty column marks a slim skin.
+    for(const r of[[8,0,24,8],[0,8,32,16],[0,16,16,32],[16,16,40,32],[16,48,32,64]])each(...r,i=>px[i]=255);
+    g.putImageData(data,0,0);return c.toDataURL('image/png');};
+  V.readSkin=file=>new Promise((ok,no)=>{const r=new FileReader();r.onerror=()=>no('Не удалось прочитать файл');r.onload=()=>{const im=new Image();im.onerror=()=>no('Это не картинка');im.onload=()=>{const skin=V.cleanSkin(im);skin?ok(skin):no('Это не скин. Нужна картинка 64×64 или 64×32 (можно HD).');};im.src=r.result;};r.readAsDataURL(file);});
   return V;
 })();

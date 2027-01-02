@@ -46,6 +46,7 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 # Checking downloaded files (SHA-1), offline UUIDs (MD5), unpacking natives (ZIP)
 sha1_smol = "1"
+sha2 = "0.10"
 base64 = "0.22"
 md5 = "0.8"
 # Deleted builds go to the Recycle Bin

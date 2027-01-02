@@ -704,20 +704,55 @@ pub fn analyze(log: &str, mods: &[JarInfo]) -> Option<Diagnosis> {
             });
         }
     }
+    // A file that is not a jar at all stops the loader.
+    if let Some(bad) = mods.iter().find(|m| m.broken) {
+        return Some(Diagnosis { text: format!("Файл мода {} повреждён.", bad.file), fixes: vec![disable(bad)] });
+    }
+    // Two copies of one mod.
+    if log.contains("Duplicate") || log.contains("duplicate mods") {
+        for (number, first) in mods.iter().enumerate() {
+            if !first.id.is_empty() && mods[number + 1..].iter().any(|other| other.id == first.id) {
+                return Some(Diagnosis { text: format!("Мод {} лежит в сборке дважды.", title(first)), fixes: vec![disable(first)] });
+            }
+        }
+    }
+    // The stack of the error: mixin methods carry "$modid$", packages carry ".modid.".
+    for line in log.lines().map(str::trim) {
+        let stack = line.starts_with("at ") || line.starts_with("Caused by");
+        let culprit = mods.iter().filter(|m| m.id.len() > 3 && !system.contains(&m.id.as_str()) && m.id != "fabric-api").find(|m| {
+            line.contains(&format!("provided by '{}'", m.id))
+                || (stack && (line.contains(&format!("${}$", m.id)) || line.contains(&format!(".{}.", m.id))))
+        });
+        if let Some(culprit) = culprit {
+            return Some(Diagnosis { text: format!("Похоже, игру уронил мод {}.", title(culprit)), fixes: vec![disable(culprit)] });
+        }
+    }
     None
+}
+
+/// When nothing in the log names a mod: the one added last, said to be a guess.
+fn guess(mods: &[JarInfo]) -> Option<Diagnosis> {
+    let newest = mods.iter().find(|m| m.id != "fabric-api")?;
+    let name = if newest.name.is_empty() { newest.file.clone() } else { newest.name.clone() };
+    Some(Diagnosis {
+        text: format!("Виновника в логе не видно. Можно проверить мод, добавленный последним: {name}."),
+        fixes: vec![Fix { kind: "disable", target: newest.file.clone(), label: format!("Отключить {name}") }],
+    })
 }
 
 #[tauri::command]
 pub fn analyze_crash(state: State<'_, AppState>, build_id: String, log: String) -> Result<Option<Diagnosis>, String> {
     let folder = builds::folder(&state.game_root, &build_id)?.join("mods");
-    let mods: Vec<JarInfo> = std::fs::read_dir(folder)
+    let mut files: Vec<_> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().ends_with(".jar"))
-        .map(|e| read_jar(&e.path()))
         .collect();
-    Ok(analyze(&log, &mods))
+    // The newest file first: it is the best guess when the log names nobody.
+    files.sort_by_key(|e| std::cmp::Reverse(e.metadata().and_then(|m| m.modified()).ok()));
+    let mods: Vec<JarInfo> = files.iter().map(|e| read_jar(&e.path())).collect();
+    Ok(analyze(&log, &mods).or_else(|| guess(&mods)))
 }
 
 /// Installs a mod that another one is missing.
@@ -751,6 +786,11 @@ mod tests {
         assert_eq!(mixin.fixes[0].target, "sodium.jar");
         assert_eq!(analyze("java.lang.OutOfMemoryError: Java heap space", &mods).unwrap().fixes[0].kind, "memory");
         assert!(analyze("all good", &mods).is_none());
+        let mixin = analyze("\tat net.minecraft.class_1.handler$zzz000$sodium$onRender(class_1.java)", &mods).unwrap();
+        assert_eq!(mixin.fixes[0].target, "sodium.jar");
+        let stack = analyze("\tat net.irisshaders.iris.Pipeline.run(Pipeline.java:1)", &mods).unwrap();
+        assert_eq!(stack.fixes[0].target, "iris.jar");
+        assert_eq!(guess(&mods).unwrap().fixes[0].target, "iris.jar");
     }
 
     #[test]

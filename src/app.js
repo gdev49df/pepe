@@ -346,6 +346,22 @@ const MAX_SKINS = 15;
 let renaming = false;
 let steve = ""; // the standard skin, loaded when the launcher starts
 
+/** Skins uploaded before the cleaning step are cleaned once, so that old ones work too. */
+async function cleanStoredSkins() {
+  if (store.read("skinsCleaned", false)) return;
+  const clean = async (source) => {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    return CharacterView.cleanSkin(image) || source;
+  };
+  const replaced = new Map();
+  for (const skin of store.read("skins", [])) replaced.set(skin, await clean(skin).catch(() => skin));
+  store.write("skins", [...new Set(replaced.values())]);
+  for (const account of settings.accounts) if (replaced.has(skinOf(account))) store.write(`skin-${account}`, replaced.get(skinOf(account)));
+  store.write("skinsCleaned", true);
+}
+
 /** The skin of an account; "" means Steve. */
 const skinOf = (name) => store.read(`skin-${name}`, "");
 
@@ -491,7 +507,7 @@ $("skin-file").addEventListener("change", () =>
     const file = $("skin-file").files[0];
     $("skin-file").value = "";
     if (!file) return;
-    if (file.size > 100_000) throw new Error("Файл слишком большой. Нужен скин PNG 64×64 или 64×32.");
+    if (file.size > 2_000_000) throw new Error("Файл слишком большой для скина.");
     const skin = await CharacterView.readSkin(file);
     const skins = store.read("skins", []);
     if (!skins.includes(skin)) store.write("skins", [...skins, skin]);
@@ -2439,6 +2455,7 @@ async function start() {
   showLogo();
   showTheme();
   showBackground();
+  await cleanStoredSkins().catch(() => {});
   drawAccounts();
   CharacterView.start();
   invoke("get_steve_skin")
