@@ -40,7 +40,7 @@ jobs:
           # Running launchers update themselves when this file names another commit.
           exe="$RUNNER_TEMP/out/ExLauncher.exe"
           if [ -f "$exe" ]; then
-            printf '{"commit":"%s","sha256":"%s","size":%s}\n' "$GITHUB_SHA" "$(sha256sum "$exe" | cut -d' ' -f1)" "$(stat -c %s "$exe")" > "$RUNNER_TEMP/out/version.json"
+            printf '{"commit":"%s","sha256":"%s","size":%s}\n' "$GITHUB_SHA" "$(sha256sum < "$exe" | cut -d' ' -f1)" "$(stat -c %s "$exe")" > "$RUNNER_TEMP/out/version.json"
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
