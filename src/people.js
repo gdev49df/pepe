@@ -1,24 +1,24 @@
 "use strict";
 // ExLauncher: public profiles, roles and the pixel star of X1ps visuals.
 
-// A big four-pointed star and a small one, 14×11 pixels.
+// The "crystal" star: a lit side, a shaded side and a dark edge, 13×11 pixels.
 const STAR_ART = [
-  "....w.........",
-  "....w......s..",
-  "...www....sss.",
-  "...www.....s..",
-  "..wwwww.......",
-  "wwwwwwwww.....",
-  "..wwwww.......",
-  "...www........",
-  "...www........",
-  "....w.........",
-  "....w.........",
+  "......w......",
+  ".....wws.....",
+  ".....wws.....",
+  "....wwwss....",
+  "..wwwwwsssg..",
+  "wwwwwwwssssgg",
+  "..sssssgggg..",
+  "....sssgg....",
+  ".....sgg.....",
+  ".....sgg.....",
+  "......g......",
 ];
 
 function starMark() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 14 11");
+  svg.setAttribute("viewBox", "0 0 13 11");
   svg.setAttribute("class", "x-star");
   svg.setAttribute("aria-hidden", "true");
   STAR_ART.forEach((row, y) =>
