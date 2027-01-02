@@ -700,9 +700,14 @@ function drawMenuBuilds() {
             closeVersionMenu();
           },
         },
-        icon("cube"),
-        el("strong", {}, build.name),
-        el("small", {}, describeVersion(build)),
+        el("span", { class: `menu-icon ${build.loader}` }, icon("cube")),
+        el(
+          "span",
+          { class: "menu-text" },
+          el("strong", {}, build.name),
+          el("small", {}, `${describeContent(build)} · ${ago(played(build.id).last)}`),
+        ),
+        el("em", { class: `loader-tag ${build.loader}` }, el("b", {}, LOADER_NAMES[build.loader]), build.version),
         el("i", {}, chosen ? "✓" : ""),
       );
     }),
@@ -1820,17 +1825,20 @@ async function startSocial(userId) {
     try {
       await setPresence();
       await loadPeople();
+      await loadGrants();
     } catch {
       /* the next try is in a minute */
     }
   }, HEARTBEAT_MS);
   showMyStatus();
+  loadGrants().catch(() => {});
 }
 
 async function stopSocial() {
   clearInterval(presenceTimer);
   if (me) await setPresence("offline");
   me = null;
+  loadGrants().catch(() => {});
   friends = [];
   incoming = [];
   sent = [];

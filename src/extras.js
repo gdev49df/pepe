@@ -348,7 +348,17 @@ function rollGift() {
   return { title, roubles: between(from, to) };
 }
 
-const giftWait = () => Math.max(0, store.read("gift-at", 0) + GIFT_EVERY_MS - Date.now());
+const dailyWait = () => Math.max(0, store.read("gift-at", 0) + GIFT_EVERY_MS - Date.now());
+// Gifts given by the owner of the launcher; they can be opened at any time.
+let granted = 0;
+let opening = false;
+const giftWait = () => (granted ? 0 : dailyWait());
+
+async function loadGrants() {
+  const amount = me ? dataOf(await db.rpc("gift_pending")) : 0;
+  granted = Number.isInteger(amount) ? amount : 0;
+  showGift();
+}
 
 /** Virtual roubles: they live only in this launcher and are not money. */
 const roubles = () => store.read("roubles", 0);
@@ -479,10 +489,16 @@ function giftCards() {
 }
 
 /** Gives the chosen card and shows what the other two held. */
-function takeGift(chosen) {
-  if (giftWait()) return;
+async function takeGift(chosen) {
+  if (giftWait() || opening) return;
+  // The daily gift goes first, a given one is used while the daily one is not ready.
+  if (dailyWait()) {
+    opening = true;
+    const taken = await guard(async () => dataOf(await db.rpc("gift_take"))).finally(() => (opening = false));
+    granted = taken ? granted - 1 : 0;
+    if (!taken) return tickGift();
+  } else store.write("gift-at", Date.now());
   const cards = giftCards();
-  store.write("gift-at", Date.now());
   store.write("gift-cards", null);
   store.write("roubles", roubles() + cards[chosen].roubles);
   [...$("gift-cards").children].forEach((button, index) => {
